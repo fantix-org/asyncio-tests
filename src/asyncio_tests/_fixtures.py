@@ -54,7 +54,7 @@ class AsyncioRunFactory:
         super().setUp()
 
 
-# @lat: [[adapter#Overrides#Skips of the concrete classes]]
+# @lat: [[adapter#Overrides#What the concrete classes add]]
 class NeedsSsl:
     """Skip the tests on an interpreter that has no ``ssl`` module."""
 
@@ -76,3 +76,19 @@ class ServerSslContexts(NeedsSsl):
 
         self.server_ssl_context = utils.simple_server_sslcontext()
         self.client_ssl_context = utils.simple_client_sslcontext()
+
+
+# @lat: [[adapter#Overrides#What the concrete classes add]]
+class ProactorFdRegistrations:
+    """Check the proactor loop the way CPython's concrete class does.
+
+    ``ReaderWriterTestsMixin.assertNoFdRegistrations()`` looks at the
+    selector of a selector loop.
+    """
+
+    def assertNoFdRegistrations(self):
+        proactor = getattr(asyncio, 'ProactorEventLoop', None)
+        if proactor is not None and isinstance(self.loop, proactor):
+            self.assertEqual(self.loop._fd_polls, {})
+        else:
+            super().assertNoFdRegistrations()

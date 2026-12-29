@@ -1,5 +1,6 @@
 """The registry of test groups."""
 import importlib
+import sys
 import typing
 
 
@@ -22,6 +23,9 @@ class Group(typing.NamedTuple):
     # Fixtures of this package that correct the classes above, see
     # ``_fixtures``.
     overrides: tuple = ()
+    # The first Python version that has the tests, as a tuple to compare
+    # with ``sys.version_info``.
+    since: tuple = ()
 
 
 _TESTCASE = 'unittest:TestCase'
@@ -35,7 +39,13 @@ _EVENTS_MIXIN = 'test.test_asyncio.test_events:EventLoopTestsMixin'
 # @lat: [[adapter#Groups]]
 GROUPS = {
     'events': Group(_EVENTS_MIXIN, (_ASYNCIO_TESTCASE,)),
-    # The mixin is only ever combined with EventLoopTestsMixin.
+    # Like subprocess_protocol below, the mixin is only ever combined with
+    # EventLoopTestsMixin.
+    'reader_writer': Group(
+        'test.test_asyncio.test_events:ReaderWriterTestsMixin',
+        (_EVENTS_MIXIN, _ASYNCIO_TESTCASE),
+        overrides=('asyncio_tests._fixtures:ProactorFdRegistrations',),
+        since=(3, 16)),
     'subprocess_protocol': Group(
         'test.test_asyncio.test_events:SubprocessTestsMixin',
         (_EVENTS_MIXIN, _ASYNCIO_TESTCASE)),
@@ -68,6 +78,13 @@ GROUPS = {
     # Based on IsolatedAsyncioTestCase, so it needs no separate base.
     'locks': Group('test.test_asyncio.test_locks:LockTests'),
 }
+
+
+# @lat: [[versions#Groups by version]]
+def available():
+    """Return the groups that exist on the running interpreter."""
+    return {name: group for name, group in GROUPS.items()
+            if sys.version_info >= group.since}
 
 
 def resolve(ref):

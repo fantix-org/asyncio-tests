@@ -17,8 +17,10 @@ class StockLoop(asyncio.EventLoop):
 
 
 # On Windows the stock loop is the proactor loop, which has no add_reader()
-# and add_writer().
-UNSUPPORTED = ['add_reader'] if sys.platform == 'win32' else []
+# and add_writer() before Python 3.16.
+UNSUPPORTED = (['add_reader']
+               if sys.platform == 'win32' and sys.version_info < (3, 16)
+               else [])
 
 
 # @lat: [[self-tests#Real groups#Every test runs on the factory's loops]]
@@ -72,18 +74,21 @@ class GroupTests(unittest.TestCase):
 
     # @lat: [[self-tests#Real groups#Every group resolves and has tests]]
     def test_groups_resolve(self):
-        for group in _groups.GROUPS:
+        for group in _groups.available():
             with self.subTest(group=group):
                 self.assertTrue(group_tests(group))
 
     # @lat: [[self-tests#Real groups#Every capability test exists]]
     def test_capability_tests_exist(self):
-        for capability, test_ids in _capabilities.CAPABILITIES.items():
-            for test_id in test_ids:
-                with self.subTest(capability=capability, test=test_id):
-                    group, _, name = test_id.partition('.')
+        available = _groups.available()
+        for capability, entries in _capabilities.CAPABILITIES.items():
+            for entry in entries:
+                with self.subTest(capability=capability, entry=entry):
+                    group, _, name = entry.partition('.')
                     self.assertIn(group, _groups.GROUPS)
-                    self.assertIn(name, group_tests(group))
+                    # An entry without a test name stands for its group.
+                    if name and group in available:
+                        self.assertIn(name, group_tests(group))
 
 
 if __name__ == '__main__':

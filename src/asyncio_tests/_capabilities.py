@@ -1,6 +1,7 @@
 """Optional loop capabilities and the tests that need them."""
 
-# capability name -> IDs of the tests that cannot pass on a loop without it.
+# capability name -> the tests that cannot pass on a loop without it.  Each
+# entry is a test ID, or a group name standing for every test of the group.
 # A capability is named after the first loop method of its family.
 #
 # CPython skips these tests in the concrete classes of the stock loops that
@@ -13,5 +14,6 @@ CAPABILITIES = {
         'events.test_reader_callback',
         'events.test_remove_fds_after_closing',
         'events.test_writer_callback',
+        'reader_writer',
     ),
 }

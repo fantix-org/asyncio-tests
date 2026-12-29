@@ -110,14 +110,12 @@ One function takes a loop factory and returns test classes for the running inter
 
 ### Per-version data
 
-The package's main content is data: for each supported Python version, what exists and what needs working around.
+What the package knows per Python version is implemented for groups, overrides and capabilities, and described in [[versions]].
 
-- Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this for one version today.
-- Overrides for test-base problems that a given version still has. Known today: `close_loop` on every released version, and `TestSSL.setUp` ignoring `new_loop()`.
+Still to come:
+
+- An override for `close_loop`, which fails on every loop that is not a `BaseEventLoop` on every released version.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
-- The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
-
-As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
 ### Implementation-detail tests
 

@@ -17,10 +17,12 @@ SYNTHETIC_CLASSES = {
     'loop_factory': 'LoopFactoryTests',
 }
 # 'feature' is needed by the failing test of every group, and by a test that
-# does not exist on this "version".
+# does not exist on this "version".  'group_feature' is needed by all tests
+# of one group.
 SYNTHETIC_CAPABILITIES = {
     'feature': tuple(f'{group}.test_fail' for group in SYNTHETIC_CLASSES)
                + ('new_loop.test_gone',),
+    'group_feature': ('new_loop',),
     'other_feature': (),
 }
 SYNTHETIC_GROUPS = {
@@ -35,6 +37,12 @@ SYNTHETIC_GROUPS = {
 def run(cls):
     result = unittest.TestResult()
     unittest.defaultTestLoader.loadTestsFromTestCase(cls).run(result)
+    return result
+
+
+def run_one(test):
+    result = unittest.TestResult()
+    test.run(result)
     return result
 
 
@@ -134,6 +142,28 @@ class MechanicsTests(unittest.TestCase):
             self.loop_factory, skip_groups=['new_loop', 'loop_factory'])
         self.assertEqual(list(cases), ['CreateEventLoopTests'])
 
+    # @lat: [[self-tests#Mechanics#Groups of other Python versions are left out]]
+    def test_other_versions(self):
+        major, minor = sys.version_info[:2]
+        future = (major, minor + 1)
+        groups = {
+            'old': SYNTHETIC_GROUPS['new_loop']._replace(since=(major, minor)),
+            # Never resolved, so it need not exist.
+            'new': _groups.Group('no.such.module:Tests', since=future),
+        }
+        with mock.patch.dict(_groups.GROUPS, groups, clear=True):
+            self.assertEqual(list(make_test_cases(self.loop_factory)),
+                             ['OldTests'])
+            # The name is known, so it is not an error to skip the group.
+            with warnings.catch_warnings():
+                warnings.simplefilter('error')
+                cases = make_test_cases(self.loop_factory, skip_groups=['new'])
+            self.assertEqual(list(cases), ['OldTests'])
+            # Its tests are unknown on this version, like any other.
+            with self.assertWarnsRegex(UserWarning, r"\['new\.test_pass'\]"):
+                make_test_cases(
+                    self.loop_factory, expected_failures=['new.test_pass'])
+
     # @lat: [[self-tests#Mechanics#Unknown group is an error]]
     def test_unknown_group(self):
         with self.assertRaisesRegex(ValueError, r"\['no_such_group'\]"):
@@ -156,6 +186,22 @@ class MechanicsTests(unittest.TestCase):
             self.assertIn('does not support feature', result.skipped[0][1])
             self.assertEqual(result.expectedFailures, [])
             self.assertEqual(len(self.loops_made), 1)
+
+    # @lat: [[self-tests#Mechanics#A capability can cover a whole group]]
+    def test_unsupported_group(self):
+        cases = make_test_cases(self.loop_factory, unsupported=['group_feature'])
+        for group, cls_name in self.each_group():
+            result = run(cases[cls_name])
+            if group == 'new_loop':
+                self.assertTrue(result.wasSuccessful())
+                self.assertEqual(
+                    names(result.skipped), ['test_fail', 'test_pass'])
+                self.assertIn(
+                    'does not support group_feature', result.skipped[0][1])
+            else:
+                self.assertEqual(names(result.failures), ['test_fail'])
+                self.assertEqual(result.skipped, [])
+        self.assertEqual(len(self.loops_made), 4)
 
     # @lat: [[self-tests#Mechanics#Supported capabilities change nothing]]
     def test_supported_by_default(self):
@@ -290,6 +336,37 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(result.wasSuccessful())
         self.assertEqual(result.skipped, [])
         self.assertEqual(ran, ['setUp', 'test'])
+
+
+    # @lat: [[self-tests#Mechanics#Proactor loops are checked their own way]]
+    def test_proactor_fd_registrations(self):
+        calls = []
+
+        class Loop:
+            _fd_polls = {}
+
+        class Base(unittest.TestCase):
+
+            def assertNoFdRegistrations(self):
+                calls.append('selector')
+
+        class Tests(_fixtures.ProactorFdRegistrations, Base):
+
+            def test(self):
+                self.assertNoFdRegistrations()
+
+        test = Tests('test')
+        test.loop = Loop()
+        # Not a proactor loop, and off Windows there is no such class.
+        with mock.patch.object(asyncio, 'ProactorEventLoop', int, create=True):
+            self.assertTrue(run_one(test).wasSuccessful())
+        self.assertEqual(calls, ['selector'])
+
+        with mock.patch.object(asyncio, 'ProactorEventLoop', Loop, create=True):
+            self.assertTrue(run_one(test).wasSuccessful())
+            test.loop._fd_polls = {5: 'poll'}
+            self.assertEqual(len(run_one(test).failures), 1)
+        self.assertEqual(calls, ['selector'])
 
 
 class ImportTests(unittest.TestCase):

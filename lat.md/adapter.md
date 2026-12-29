@@ -16,13 +16,13 @@ Checked with unittest and pytest 9.2.0 on Python 3.15.3: both collect and run th
 
 ## Groups
 
-A group is a named set of tests backed by one class in `test.test_asyncio`. The group names are the package's own stable identifiers; the classes behind them may differ between Python versions, see [[versions]].
+A group is a named set of tests backed by one class in `test.test_asyncio`. The group names are the package's own stable identifiers; the classes behind them may differ between Python versions.
 
 [[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to a [[src/asyncio_tests/_groups.py#Group]], which names three kinds of classes as `module:qualname` strings: the class whose tests make up the group, the bases that class needs below it, and the [[adapter#Overrides|overrides]] that go ahead of it. [[src/asyncio_tests/_groups.py#resolve]] turns the strings into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
 
-Only the first class contributes tests. `SubprocessTestsMixin` and `ReaderWriterTestsMixin` have no `setUp` and CPython only ever combines them with `EventLoopTestsMixin`, so the `subprocess_protocol` and `reader_writer` groups take the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
+Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` and CPython only ever combines it with `EventLoopTestsMixin`, so the `subprocess_protocol` group takes the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
 
-Thirteen groups are registered: `events`, `reader_writer`, `subprocess_protocol`, `sock`, `sendfile`, `buffered_proto`, `start_server`, `start_tls`, `ssl`, `server_context`, `server_context_ssl`, `subprocess` and `locks`. Which of them a Python version has, and how many tests each holds, is in [[versions#Verified versions]].
+Twelve groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 230 tests on 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12). The registry does not vary by Python version yet.
 
 ## Loop seams
 
@@ -62,14 +62,11 @@ Three `subprocess` tests on Python 3.15 run their body with `asyncio.run(main())
 
 [[src/asyncio_tests/_fixtures.py#AsyncioRunFactory]] replaces `asyncio.run` with a version whose `loop_factory` defaults to the caller's, from `setUp` until the cleanups, for every test of the group. It does not name the three tests, so it also covers such a test added in another Python version.
 
-### What the concrete classes add
+### Skips of the concrete classes
 
-CPython's concrete test classes carry knowledge about the stock loops that a class built from the shared mixin does not inherit. Where that is more than skipped tests, an override carries it.
+CPython skips its concrete start-TLS classes with a decorator when the interpreter has no `ssl` module. A class built from `BaseStartTLS` does not inherit that, so [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips the tests of `start_tls` in `setUp`.
 
-- CPython skips its concrete start-TLS classes with a decorator when the interpreter has no `ssl` module. [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips the tests of `start_tls` in `setUp` instead. The `ssl` group needs no such override: `TestSSL` carries the decorator itself, and unittest's skip marker is inherited by subclasses.
-- CPython's concrete class for the proactor loop replaces `assertNoFdRegistrations()` of `ReaderWriterTestsMixin`, which looks at a selector. [[src/asyncio_tests/_fixtures.py#ProactorFdRegistrations]] does the same for a loop that is a proactor loop, and leaves the check alone for any other loop.
-
-Tests that the concrete classes skip for a loop without some optional method are handled as [[adapter#Unsupported capabilities]].
+The `ssl` group needs no such override: `TestSSL` carries the decorator itself, and unittest's skip marker is inherited by subclasses. Tests that the concrete classes skip for a loop without some optional method are handled as [[adapter#Unsupported capabilities]].
 
 ### The SSL variant of server_context
 
@@ -89,13 +86,12 @@ The name is the caller's prefix, the group name in CamelCase, and `Tests`: group
 
 A caller names the optional capabilities its loop does not have, and the tests that need them are skipped. No caller has to find out which tests those are.
 
-asyncio lets a loop leave some methods unimplemented, and before Python 3.16 its own proactor loop has no `add_reader()` and `add_writer()`. CPython expresses that in its concrete test classes, which a class built from the shared mixin does not inherit: before Python 3.16 `ProactorEventLoopTests` overrides the tests that need those methods with skips. [[src/asyncio_tests/_capabilities.py#CAPABILITIES]] carries the same knowledge, keyed by capability, and `make_test_cases(..., unsupported=['add_reader'])` applies it.
+asyncio lets a loop leave some methods unimplemented, and its own proactor loop has no `add_reader()` and `add_writer()`. CPython expresses that in its concrete test classes, which a class built from the shared mixin does not inherit: `ProactorEventLoopTests` overrides the tests that need those methods with skips. [[src/asyncio_tests/_capabilities.py#CAPABILITIES]] carries the same knowledge, keyed by capability, and `make_test_cases(..., unsupported=['add_reader'])` applies it.
 
 - The key is the capability and not the platform. On Windows CPython runs the same tests against its selector loop without skipping them, so skipping by platform would hold a loop that does have the capability to a weaker contract than CPython's own.
 - Nothing is skipped by default. A loop that declares nothing is held to everything the shared tests check.
 - The tests are skipped, as CPython skips them, and not expected to fail. A declaration that is no longer needed therefore goes unnoticed.
-- A capability is named after the first loop method of its family: `add_reader` stands for `add_reader()`, `add_writer()` and their `remove_*()` counterparts. It is the only capability so far. Three `events` tests need it, and so does every test of `reader_writer`.
-- An entry of the table is a test ID, or a group name that stands for every test of the group. An entry in a group that the running Python version lacks has no effect.
+- A capability is named after the first loop method of its family: `add_reader` stands for `add_reader()`, `add_writer()` and their `remove_*()` counterparts. It is the only capability so far, with the three `events` tests that need it on Python 3.15.
 
 Tests that skip themselves by checking `isinstance(self.loop, asyncio.ProactorEventLoop)`, such as `test_sock_accept_racing`, are not covered: a third-party loop is not an instance, so it runs them.
 

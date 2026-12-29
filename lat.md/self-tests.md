@@ -32,10 +32,6 @@ On an interpreter where `import ssl` fails, [[src/asyncio_tests/_fixtures.py#Nee
 
 [[src/asyncio_tests/_fixtures.py#CloseLoop]] closes a loop that is not a `BaseEventLoop` through public API only, shutting down its default executor first unless the loop is closed already. A stock loop is handed to CPython's own method instead.
 
-### Proactor loops are checked their own way
-
-[[src/asyncio_tests/_fixtures.py#ProactorFdRegistrations]] checks a proactor loop's own registrations and fails when one is left. For any other loop it calls the check of the class below it.
-
 ### Classes are named and placed for the caller
 
 Generated classes are `TestCase` subclasses named from the prefix and the group, and their `__module__` is the module that called the entry point.
@@ -44,10 +40,6 @@ Generated classes are `TestCase` subclasses named from the prefix and the group,
 
 A group named in `skip_groups` produces no class.
 
-### Groups of other Python versions are left out
-
-A group that only exists from a later Python version on produces no class and is never resolved. Naming it in `skip_groups` is accepted, and an ID in it warns like any ID that matches no test. See [[versions#Groups by version]].
-
 ### Unknown group is an error
 
 A group name in `skip_groups` that is not registered raises `ValueError` naming it.
@@ -55,10 +47,6 @@ A group name in `skip_groups` that is not registered raises `ValueError` naming 
 ### Unsupported capability skips its tests
 
 Declaring a capability unsupported skips the tests that need it, with a reason naming the capability, even when one is also listed as an expected failure. A table entry for a test that does not exist produces no warning.
-
-### A capability can cover a whole group
-
-A capability entry that is a group name skips every test of that group, with the same reason, and leaves the other groups alone.
 
 ### Supported capabilities change nothing
 
@@ -108,7 +96,7 @@ The registered groups are run against CPython's real test classes with a trivial
 
 Every test of every registered group passes on a trivial subclass of `asyncio.EventLoop`. A failure here is a bug in this package, never in a loop.
 
-On Windows the stock loop is the proactor loop, so before Python 3.16 [[tests/test_stock_loop.py#UNSUPPORTED]] declares `add_reader` as an [[adapter#Unsupported capabilities|unsupported capability]] there, the way a third-party loop would. That makes the stock loop on Windows the check that the capability's test list is complete.
+On Windows the stock loop is the proactor loop, so [[tests/test_stock_loop.py#UNSUPPORTED]] declares `add_reader` as an [[adapter#Unsupported capabilities|unsupported capability]] there, the way a third-party loop would. That makes the stock loop on Windows the check that the capability's test list is complete.
 
 ### Every test runs on the factory's loops
 
@@ -120,10 +108,8 @@ A test that is skipped before its `setUp` finished is not checked.
 
 ### Every capability test exists
 
-Every entry in the capability table names a registered group, and an entry that is a test ID names a test that exists in it. This is what notices such a test being renamed or removed in CPython.
-
-An ID in a group that the running Python version does not have is not looked up.
+Every test ID in the capability table names a registered group and a test that exists in it. This is what notices such a test being renamed or removed in CPython.
 
 ### Every group resolves and has tests
 
-Each group that the running Python version has resolves on its own and contains at least one test. This is what notices a class being renamed or emptied in CPython.
+Each registered group resolves on its own and contains at least one test. This is what notices a class being renamed or emptied in CPython.

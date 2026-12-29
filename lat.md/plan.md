@@ -53,9 +53,9 @@ Event loop policies were removed in 3.16, so a loop factory is the only way to p
 
 The loop-independent tests fall into groups, each backed by one mixin class. The group names are this package's own stable identifiers.
 
-Group A drives a real loop through public API with real sockets, pipes and subprocesses. All of it is registered: [[adapter#Groups]] has the groups and the classes behind them, and [[versions#Verified versions]] has the test counts.
+Group A drives a real loop through public API with real sockets, pipes and subprocesses. [[adapter#Groups]] has the registered groups, the classes behind them and the test counts. One group is left out: `reader_writer`, see [[plan#Background#What Python 3.16 changes]].
 
-The mixin names are old and stable: they were introduced between 2013 and 2018, and only one was ever renamed (`SendfileBase` to `SendfileTestsBase`, in the year it was introduced). `ReaderWriterTestsMixin` is the exception in age, added on 2026-12-21.
+The mixin names are old and stable: they were introduced between 2013 and 2018, and only one was ever renamed (`SendfileBase` to `SendfileTestsBase`, in the year it was introduced).
 
 Group B tests asyncio's high-level library on top of a loop and is mostly based on `IsolatedAsyncioTestCase`: `test_locks`, `test_queues`, `test_timeouts`, `test_taskgroups`, `test_waitfor`, `test_staggered`, `test_threads`, `test_futures2`, and parts of `test_server.py`. On `main`, subclassing with a custom `loop_factory` was tried and works for `TimeoutTests` (40 tests), `BaseTestTaskGroup` (68), `LockTests` (13) and `AsyncioWaitForTest` (17). Two shapes need care: `TimeoutTests` is a concrete class with no mixin, and `TestEagerTaskTaskGroup.loop_factory` hard-codes `asyncio.EventLoop()`. `test_streams.StreamTests` (81 tests) hard-codes `asyncio.new_event_loop()` in `setUp`.
 
@@ -73,6 +73,18 @@ Places where shared tests assume a stock loop. The list comes from a regex scan 
 - **Others.** Three tests in `test_ssl.py`, one in `test_sslproto.py`, `test_start_server_1` in `test_server.py`, `test_gh140947` in `test_server_context.py`, and seven in `test_streams.py`.
 
 `test/test_asyncio/__init__.py` raises `unittest.SkipTest` at import time on platforms without working sockets, so importing anything from the package can raise it.
+
+### What Python 3.16 changes
+
+What 3.16, still CPython `main`, does differently in the tests of group A. Supporting it waits for the owner, see [[plan#Open decisions]].
+
+- **A new group.** `ReaderWriterTestsMixin` in `test_events.py`, 25 tests, was added on 2026-12-21 by commit `fb189128740` (gh-81554). The maintenance branches 3.10 to 3.15 do not have it, as of the owner's local clone on 2026-12-28. It has no `setUp` and is only combined with `EventLoopTestsMixin`, like `SubprocessTestsMixin`.
+- **The proactor loop gains `add_reader()` and `add_writer()`**, in the same commit. CPython no longer skips the three `events` tests for it, so what [[tests/test_stock_loop.py#UNSUPPORTED]] declares on Windows becomes wrong there.
+- **A check that differs by loop.** `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock`, and CPython's concrete proactor class replaces it with `self.assertEqual(self.loop._fd_polls, {})`.
+- **A capability for a whole group.** No `reader_writer` test can pass without `add_reader()`, while [[adapter#Unsupported capabilities]] lists single tests.
+- **More tests in the registered groups.** The twelve groups hold 242 tests on `main` against 230 on 3.15.3: `sendfile` 24, `start_tls` 17, `ssl` 27, `subprocess` 45 and `locks` 13, the rest unchanged.
+
+Step 3 built all of this once and removed it again at the owner's request. With `reader_writer` registered behind a version condition, the stock-loop stand-in passed its 25 tests on `main` on macOS. Nothing of it ever ran on Windows.
 
 ### Where the test package is available
 
@@ -96,9 +108,16 @@ One function takes a loop factory and returns test classes for the running inter
 
 ### Per-version data
 
-What the package knows per Python version is implemented for groups, overrides and capabilities, and described in [[versions]].
+The package's main content is data: for each supported Python version, what exists and what needs working around.
 
-Still to come: the tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
+- Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this for one version today.
+- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.15.
+- The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
+- The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
+
+How any of this varies between Python versions is not designed, and nothing in the package depends on the running version. It is an [[plan#Open decisions|open decision]].
+
+As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
 ### Implementation-detail tests
 
@@ -144,6 +163,7 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 | Decision | Blocks | Notes |
 |---|---|---|
 | Supported Python versions | [[plan#Steps#Step 4: Walk back through Python versions]] | uvloop declares `>=3.9`. Recommendation: start with the newest release and `main`, then add one older version per pass. The answer also becomes `requires-python`, which [[pyproject.toml]] leaves out until then. |
+| How the data varies between Python versions | [[plan#Steps#Step 4: Walk back through Python versions]], and support for 3.16 | Groups, overrides and capability entries all need it. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
 | Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. Recommendation: missing tests only at first. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
 
@@ -193,20 +213,21 @@ What turned out differently:
 
 ### Step 3: Every group green on one version
 
-Register all group A groups for the newest released Python and get a stand-in stock loop to pass them all. Done on 2026-12-29; the result is described in [[adapter#Overrides]] and [[versions]].
+Register all group A groups for the newest released Python and get a stand-in stock loop to pass them all. Done on 2026-12-29 on Python 3.15.3; the result is described in [[adapter#Groups]] and [[adapter#Overrides]].
 
-Thirteen groups are registered. The stock-loop stand-in passes the twelve that Python 3.15.3 has, 230 tests, on Linux, macOS and Windows, and all thirteen, 267 tests, on CPython `main` on macOS. The counts per group are in [[versions#Verified versions]].
+Twelve groups are registered, with 230 tests on 3.15.3. The stock-loop stand-in passes them on Linux, macOS and Windows. It also passes the same twelve groups, 242 tests, on CPython `main` on macOS.
 
 What turned out differently:
 
+- `reader_writer` is not registered, and the registry does not vary by Python version. The owner decided on 2026-12-29 that the only group of an unreleased Python is not worth settling how versions differ, see [[plan#Background#What Python 3.16 changes]]. This drops the step's condition that `main` passes including `reader_writer`.
+- The design notes on per-version data did not move to a file of their own. What is implemented is described in [[adapter]]; the rest stays in [[plan#Design#Per-version data]] until that decision is made.
 - "Every group passes on the stock loop" was not a usable criterion. Without any override all groups passed, because `TestSSL.setUp` and three `subprocess` tests create a stock loop themselves and never touch the factory. The self-tests now also require [[self-tests#Real groups#Every test runs on the factory's loops]], and that is what the overrides were built against.
-- The SSL variant of `server_context` became a group of its own, `server_context_ssl`, so there are thirteen groups and not twelve.
-- The groups without a seam of their own take `EventLoopTestsMixin` as a base, and its tests are hidden from them. Only a group's first class contributes tests.
-- A capability entry can be a whole group, because no `reader_writer` test can pass without `add_reader()`. No further capability turned up.
+- The SSL variant of `server_context` became a group of its own, `server_context_ssl`.
+- A group without a seam of its own takes `EventLoopTestsMixin` as a base, and its tests are hidden from the group. Only a group's first class contributes tests.
+- No further capability turned up.
 - `start_tls` is skipped on an interpreter without the `ssl` module, as CPython's concrete classes are. This was not checked on such an interpreter, only by making the import fail.
 - `close_loop` cannot fail on a stock loop, so the stand-in could not show it. It was checked by hand with a loop that forwards to a stock loop, see [[plan#Design#Implementation-detail tests]].
 - `main` was checked with the owner's local build: the test files are those of commit `ec292f7b25d`, at least 80 commits behind `origin/main`, and the interpreter binary was built on 2026-12-27 from a local branch.
-- Nothing about 3.16 has run on Windows, where it differs most, see [[versions#Python 3.16]]. [[plan#Steps#Step 5: Scheduled run against CPython main]] has to cover it.
 
 ### Step 4: Walk back through Python versions
 
@@ -214,7 +235,7 @@ Extend support one older Python version at a time. Blocked on the supported-vers
 
 For each version, record which groups and classes exist, which seams they use, and what needs overriding. Expect surprises: `IsolatedAsyncioTestCase.loop_factory` and `asyncio.EventLoop` are missing on 3.11, and loop policies still exist before 3.16.
 
-A group can already name the first version that has it, see [[versions#Groups by version]]. Overrides and capability entries have no version condition yet. Two of them are known to depend on the version: the override for `asyncio.run` needs its `loop_factory` parameter, and the self-tests' stand-in is a subclass of `asyncio.EventLoop`. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
+Blocked as well on how the data varies between versions, see [[plan#Open decisions]]. Two things are known to depend on the version: the override for `asyncio.run` needs its `loop_factory` parameter, and the self-tests' stand-in is a subclass of `asyncio.EventLoop`. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
 Done when, for each version in the supported range:
 
@@ -231,7 +252,7 @@ The push-triggered workflow from [[plan#Steps#Step 1b: Continuous integration]] 
 Done when:
 
 - A scheduled job runs the self-tests against CPython `main` and fails when a registered class no longer resolves.
-- The job runs on Windows as well, where the changes in [[versions#Python 3.16]] have never run.
+- The job runs on Windows as well, where [[plan#Background#What Python 3.16 changes]] matters most.
 
 ### Step 6: Implementation-detail lists
 

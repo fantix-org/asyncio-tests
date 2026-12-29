@@ -55,8 +55,7 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
         globals().update(make_test_cases(MyLoop, prefix='My'))
 
     *prefix* is prepended to every class name.  *skip_groups* is an iterable
-    of group names to leave out; a group that the running Python version
-    does not have is left out anyway.  *unsupported* is an iterable of names of
+    of group names to leave out.  *unsupported* is an iterable of names of
     optional capabilities the loop does not have, such as ``'add_reader'``;
     the tests that need them are skipped.  *expected_failures* and
     *skip_tests* are iterables of test IDs written as ``'group.test_name'``;
@@ -70,18 +69,17 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
     unknown = unsupported - _capabilities.CAPABILITIES.keys()
     if unknown:
         raise ValueError(f'unknown capabilities: {sorted(unknown)}')
-    # test ID or group name -> the capability it needs and the loop does
-    # not have
-    missing = {entry: capability
+    # test ID -> the capability it needs and the loop does not have
+    missing = {test_id: capability
                for capability in sorted(unsupported)
-               for entry in _capabilities.CAPABILITIES[capability]}
+               for test_id in _capabilities.CAPABILITIES[capability]}
     expected_failures = set(expected_failures)
     skip_tests = set(skip_tests)
     module = _caller_module()
     seen = set()
     loader = unittest.TestLoader()
     result = {}
-    for group, spec in _groups.available().items():
+    for group, spec in _groups.GROUPS.items():
         if group in skip_groups:
             continue
         tests = _groups.resolve(spec.tests)
@@ -109,11 +107,10 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
                 ns[name] = _skipped(
                     getattr(probe, name),
                     'skipped by the event loop implementation')
-            elif test_id in missing or group in missing:
-                capability = missing.get(test_id) or missing[group]
+            elif test_id in missing:
                 ns[name] = _skipped(
                     getattr(probe, name),
-                    f'the loop does not support {capability}')
+                    f'the loop does not support {missing[test_id]}')
             elif test_id in expected_failures:
                 ns[name] = _expected_failure(getattr(probe, name))
         cls_name = f'{prefix}{group.title().replace("_", "")}Tests'

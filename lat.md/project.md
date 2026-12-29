@@ -41,11 +41,13 @@ Not every Python distribution ships the `test` package, and the ones most conven
 
 ## Self-tests
 
-The package's own tests use plain `unittest` and live in [[tests]], so they run wherever CPython's suite runs and add no development dependency.
+The package's own tests use plain `unittest` and live in [[tests]], so they run wherever CPython's suite runs and add no development dependency. What they verify is specified in [[self-tests]].
 
-Run them with `python -m unittest` from the repository root, in an environment where the package is installed. `tests` is a regular package because unittest discovery only descends into directories that are packages.
+Run them with `python -m unittest` from the repository root, in an environment where the package is installed. `tests` is a regular package because unittest discovery only descends into directories that are packages, and because the mechanics tests refer to [[tests/synthetic.py]] by its import name.
 
-[[tests/test_package.py#PackageTests#test_import]] checks that the installed package imports. Since Python 3.12 a run that collects no tests exits with status 5, so the suite must always contain at least one test.
+pytest runs the same suite, but it is not a development dependency and nothing depends on it.
+
+`lat check` only reads files that git tracks. A new test file is invisible to it, and its specifications are reported as lacking a code mention, until the file is added to the index; `git add -N` is enough.
 
 ## Continuous integration
 

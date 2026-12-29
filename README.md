@@ -10,18 +10,57 @@ exist, what they are called, how each one obtains its loop, and which tests
 can only pass on the stock loops. `asyncio-tests` hides those differences
 behind a single function that takes a loop factory.
 
-The package is planned to do two things:
+## Usage
 
-- **Adapter.** Given a loop factory, return `unittest.TestCase` classes built
-  from the loop-independent tests that ship with the running interpreter in
-  `test.test_asyncio`.
-- **Backports.** Carry copies of tests that were added to newer CPython
-  versions, for interpreters that do not have them yet, the way
-  `typing_extensions` carries newer typing features.
+Call `make_test_cases` with a loop factory in a test module, and add the
+classes it returns to the module's namespace. unittest and pytest both
+collect them from there:
+
+```python
+# test_my_loop.py
+from asyncio_tests import make_test_cases
+
+from my_package import MyLoop
+
+globals().update(make_test_cases(
+    MyLoop,
+    prefix='My',
+    # Optional capabilities the loop does not have.
+    unsupported=['add_reader'],
+    # Tests the loop is known not to pass yet, as 'group.test_name'.
+    expected_failures=['sock.test_sock_accept'],
+    # Tests that hang, which cannot be expected failures.
+    skip_tests=['events.test_create_server'],
+    # Whole groups to leave out.
+    skip_groups=['sendfile'],
+))
+```
+
+The tests come in groups, and each group becomes one class named after it,
+such as `MySockTests`. The groups so far are `events`, `sock`, `sendfile`,
+`buffered_proto`, `start_server` and `locks`.
+
+asyncio allows a loop to leave some methods unimplemented, as its own
+proactor loop on Windows does with `add_reader()` and `add_writer()`. Name
+such a capability in `unsupported` and the tests that need it are skipped;
+`add_reader` is the only one so far. No test is skipped this way unless you
+ask for it.
+
+A test listed in `expected_failures` that starts passing is reported as an
+unexpected success and fails the run, so the list can only shrink. A test ID
+that matches nothing only produces a warning, because the tests differ
+between Python versions.
 
 ## Status
 
-Early development. The package installs but has no functionality yet.
+Early development, tried on Python 3.15 only. Still planned:
+
+- More groups, and support for older Python versions.
+- Skipping, by default, the tests that can only pass on the stock loops
+  because they reach into their internals.
+- **Backports.** Copies of tests that were added to newer CPython versions,
+  for interpreters that do not have them yet, the way `typing_extensions`
+  carries newer typing features.
 
 ## Requirements
 

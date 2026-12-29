@@ -96,42 +96,26 @@ Detect it with `try: import ...` and `except ImportError`. `importlib.util.find_
 
 ### Experiments so far
 
-Two experiments back the design. Neither was run inside this repository, so treat the numbers as leads to reproduce.
+One experiment backs the design and has not been reproduced inside this repository, so treat its numbers as leads.
 
 **CPython 3.9.6 tests against uvloop.** Seven group A mixins, 131 tests, subclassed directly. Stock asyncio passed all 131. uvloop passed 83, failed 19, errored 25, hung 3, skipped 1. Rough causes of the 47 that did not pass: 20 because uvloop does not implement sendfile, 8 transport type assertions, 11 tests coupled to stock loop internals, and 8 real behaviour differences still to triage. Without overriding `close_loop`, teardown failed with `AttributeError`.
 
-**Prototype entry point on 3.15.2.** The code in [[plan#Prototype]], with a trivial `asyncio.EventLoop` subclass as the loop: 6 groups, 124 tests, all passed. Listing a passing test as an expected failure made the run fail with an unexpected success, and listing a nonexistent test ID produced a warning.
-
 ## Design
 
-The design as it stands before any code exists in this repository. Each part becomes a permanent `lat.md/` section once implemented, and may change when a step proves it wrong.
+The parts of the design that are not implemented yet, or only partly. Each part becomes a permanent `lat.md/` section once implemented, and may change when a step proves it wrong.
 
 ### Entry point
 
-One function takes a loop factory and returns test classes for the running interpreter.
-
-```python
-def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
-                    expected_failures=(), skip_tests=()):
-    """Return {class_name: TestCase subclass} running the loop-independent
-    asyncio tests against loop_factory."""
-```
-
-A loop implementation's whole integration is a test module that does `globals().update(make_test_cases(my_factory, prefix='My', ...))`.
-
-- `loop_factory` is a no-argument callable returning a new loop. It is the same concept as in `asyncio.run(loop_factory=...)` and `asyncio.Runner`.
-- The function returns classes instead of implementing the `load_tests` protocol, because pytest ignores `load_tests` while both unittest and pytest collect `TestCase` subclasses found in a module's namespace. The pytest half of that claim has not been tested yet.
-- Every generated class provides all three seam spellings, so the caller never needs to know which one a group uses.
-- Tests are identified as `group.test_name`. `expected_failures` wraps tests in `unittest.expectedFailure`, so a fixed difference shows up as an unexpected success and forces the list to shrink. `skip_tests` exists for tests that hang, which cannot be expected failures.
-- An unknown test ID is a warning, because the set of tests differs between Python versions and callers share one list across versions. An unknown group name is an error.
+One function takes a loop factory and returns test classes for the running interpreter. It is implemented and described in [[adapter]].
 
 ### Per-version data
 
 The package's main content is data: for each supported Python version, what exists and what needs working around.
 
-- Which groups exist, which module and class back each one, and which seam it uses. References are resolved lazily by name inside the entry point, never at import time.
+- Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this for one version today.
 - Overrides for test-base problems that a given version still has. Known today: `close_loop` on every released version, and `TestSSL.setUp` ignoring `new_loop()`.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
+- The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
 
 As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
@@ -157,11 +141,9 @@ Whether backports only add missing tests, or also replace an old version's coupl
 
 ### Self-tests
 
-The package tests itself with stand-in loops, so its CI needs no third-party code.
+The package tests itself with stand-in loops, so its CI needs no third-party code. What exists is specified in [[self-tests]].
 
-- A trivial subclass of the stock loop must pass every test of every group on every supported version. Any failure there is a bug in this package.
-- Synthetic mixins, not the real suites, verify the mechanics: skipped groups, skipped tests, expected failures, the warning for unknown IDs, the error for unknown groups.
-- Each registered group must resolve and contain at least one test on each version that claims to have it. This is what notices a rename in CPython.
+Still to come: the stock-loop stand-in must pass every group on every supported version, and each version must resolve every group it claims to have.
 
 ### What the package does not do
 
@@ -211,15 +193,20 @@ This was the first half of step 5. The owner moved it here so that every later s
 
 ### Step 2: Port the prototype
 
-Turn the prototype into the real entry point with its mechanics tested, on one interpreter.
+Turn the prototype into the real entry point with its mechanics tested, on one interpreter. Done on 2026-12-28 on Python 3.15.3; the result is described in [[adapter]] and [[self-tests]].
 
-Start from [[plan#Prototype]] and [[plan#Design#Entry point]]. Change the group table to names resolved lazily, drop the marker-attribute branch, and write the mechanics tests from [[plan#Design#Self-tests]] with synthetic mixins. Use the newest released Python available locally.
+The six groups of the prototype are registered. `locks` belongs to group B and stays because it is the only one of them that uses the `loop_factory` seam; the rest of group B still waits for [[plan#Steps#Step 9: Group B]].
 
-Done when:
+What turned out differently:
 
-- The mechanics tests pass.
-- A test module using the entry point is collected and run by both unittest and pytest, or the plan records why pytest does not work.
-- The entry point and its rules are described in a permanent `lat.md/` file, the prototype section is removed from this plan, and [[plan#Design#Entry point]] is reduced to a link.
+- The six groups hold 125 tests on 3.15.3, where the prototype counted 124 on 3.15.2. Which test was added was not looked up.
+- The prototype's expected-failure wrapper was wrong for async tests: it returned the coroutine without awaiting it, so a listed async test never ran and always counted as an unexpected success. Async tests now get an async wrapper.
+- Generated classes take the calling module as their `__module__`. Without it, the test IDs that runners report could not be used to rerun a test.
+- A test listed as both skipped and expected to fail is skipped. The prototype did the same without saying so.
+- pytest works: 9.2.0 collects and runs the same tests as unittest. It was checked by hand in a scratch environment and is not part of the self-tests.
+- The smoke test from step 1 is gone, since every test module now imports the package.
+- CI showed that CPython's concrete test classes carry skips of their own, which a class built from the shared mixin does not inherit: three `events` tests fail on the stock loop on Windows, because the proactor loop has no `add_reader()`. The owner decided that the package carries this knowledge by capability, see [[adapter#Unsupported capabilities]]. Expect more capabilities in [[plan#Steps#Step 3: Every group green on one version]].
+- Shared tests that skip themselves with `isinstance(self.loop, asyncio.ProactorEventLoop)` are a third kind of loop-specific knowledge and are not handled yet. They belong with [[plan#Steps#Step 6: Implementation-detail lists]].
 
 ### Step 3: Every group green on one version
 
@@ -321,99 +308,3 @@ Done when:
 - Every section of [[plan#Design]] has a permanent home in `lat.md/` or was dropped on purpose.
 - Remaining open decisions are settled or recorded where the owner tracks future work, outside `lat.md/`.
 - `plan.md` is deleted, the pointer to it in `AGENTS.md` is removed, and `lat check` passes.
-
-## Prototype
-
-The entry point as it ran on Python 3.15.2, kept as the starting point for [[plan#Steps#Step 2: Port the prototype]]. Remove this section once it has been ported.
-
-It imports the test modules at the top and reads a marker attribute that no longer exists in the design; both go away in the port.
-
-```python
-import functools
-import unittest
-import warnings
-
-from test.test_asyncio import utils as test_utils
-from test.test_asyncio import (
-    test_buffered_proto, test_events, test_locks, test_sendfile, test_server,
-    test_sock_lowlevel,
-)
-
-__all__ = ('make_test_cases', 'GROUPS')
-
-# group name -> (mixins..., concrete TestCase base).  Group names are the
-# stable identifiers; the classes and modules behind them are free to change.
-GROUPS = {
-    'events': (test_events.EventLoopTestsMixin, test_utils.TestCase),
-    'sock': (test_sock_lowlevel.BaseSockTestsMixin, test_utils.TestCase),
-    'sendfile': (test_sendfile.SendfileTestsBase, test_utils.TestCase),
-    'buffered_proto': (test_buffered_proto.BaseTestBufferedProtocol,
-                       unittest.TestCase),
-    'start_server': (test_server.BaseStartServer, unittest.TestCase),
-    'locks': (test_locks.LockTests,),   # IsolatedAsyncioTestCase based
-}
-
-
-def _is_impl_detail(func):
-    return getattr(func, '__asyncio_impl_detail__', False)
-
-
-def _skip(reason):
-    @unittest.skip(reason)
-    def test(self):
-        pass
-    return test
-
-
-def _expected_failure(cls, name):
-    func = getattr(cls, name)
-
-    @unittest.expectedFailure
-    @functools.wraps(func)
-    def test(self, *args, **kwargs):
-        return func(self, *args, **kwargs)
-    return test
-
-
-def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
-                    expected_failures=(), skip_tests=()):
-    """Return ``{class_name: TestCase subclass}`` for *loop_factory*.
-
-    *expected_failures* and *skip_tests* are iterables of 'group.test_name'.
-    """
-    skip_groups = set(skip_groups)
-    unknown = skip_groups - GROUPS.keys()
-    if unknown:
-        raise ValueError(f'unknown test groups: {sorted(unknown)}')
-    wanted = {'xfail': set(expected_failures), 'skip': set(skip_tests)}
-    seen = set()
-    loader = unittest.TestLoader()
-    result = {}
-    for group, bases in GROUPS.items():
-        if group in skip_groups:
-            continue
-        ns = {
-            # All three spellings used inside test_asyncio today.
-            'loop_factory': staticmethod(loop_factory),
-            'create_event_loop': lambda self: loop_factory(),
-            'new_loop': lambda self: loop_factory(),
-        }
-        probe = type('_Probe', bases, {})
-        for name in loader.getTestCaseNames(probe):
-            test_id = f'{group}.{name}'
-            if _is_impl_detail(getattr(probe, name)):
-                ns[name] = _skip('relies on asyncio implementation details')
-            elif test_id in wanted['skip']:
-                ns[name] = _skip('skipped by the event loop implementation')
-                seen.add(test_id)
-            elif test_id in wanted['xfail']:
-                ns[name] = _expected_failure(probe, name)
-                seen.add(test_id)
-        cls_name = f'{prefix}{group.title().replace("_", "")}Tests'
-        result[cls_name] = type(cls_name, bases, ns)
-    stale = (wanted['xfail'] | wanted['skip']) - seen
-    stale = {t for t in stale if t.partition('.')[0] not in skip_groups}
-    if stale:
-        warnings.warn(f'no such loop tests: {sorted(stale)}', stacklevel=2)
-    return result
-```

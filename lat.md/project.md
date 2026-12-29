@@ -46,3 +46,13 @@ The package's own tests use plain `unittest` and live in [[tests]], so they run 
 Run them with `python -m unittest` from the repository root, in an environment where the package is installed. `tests` is a regular package because unittest discovery only descends into directories that are packages.
 
 [[tests/test_package.py#PackageTests#test_import]] checks that the installed package imports. Since Python 3.12 a run that collects no tests exits with status 5, so the suite must always contain at least one test.
+
+## Continuous integration
+
+[[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. The repository is hosted at `github.com/fantix/asyncio-tests`.
+
+- Windows is in the matrix because the stock loop there is the proactor loop, while Linux and macOS use the selector loop.
+- The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names only Python versions the package has been verified on.
+- The package is installed with pip, not in editable mode, and the tests run from the repository root. With the `src/` layout that tests the installed copy.
+- The tests run verbosely and each job has a time limit, so that a hanging loop test is cut off and the log names it.
+- A newer run for the same ref cancels the older one.

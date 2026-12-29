@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same ref makes the older run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # A loop test that hangs must not hold a runner for hours.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Only versions the package has been verified on.  Interpreters from
+        # setup-python ship the `test` package, which this project needs.
+        python: ['3.15']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the package
+        run: python -m pip install .
+      # The src/ layout keeps the working tree off sys.path, so this tests
+      # the installed copy.  -v names the test that was running if one hangs.
+      - name: Run the self-tests
+        run: python -m unittest -v

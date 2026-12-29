@@ -13,7 +13,7 @@ Rules for any agent picking this project up. Read this section before doing anyt
 - Design knowledge that will outlive the plan goes into a permanent `lat.md/` file as soon as the code that implements it exists, and the plan then links to it instead of repeating it. The plan must shrink as the project grows.
 - Statements in [[plan#Background]] were true for one CPython version on one date. Re-verify against the interpreter you are actually running before building on them, and fix the plan when they have drifted.
 - Never copy a test into this repository that is not already merged in CPython `main`, and never edit a copied test to make it pass. See [[plan#Design#Backports]].
-- Do not create the GitHub repository, push, publish to PyPI, or open issues and pull requests anywhere. Those are the owner's actions. Commit only when the owner asks.
+- Commit and push only when the owner asks. Do not publish to PyPI, or open issues and pull requests anywhere; those are the owner's actions.
 - Items in [[plan#Open decisions]] belong to the owner. Do not settle them by picking a default; a step blocked by one stops there and reports.
 
 ## Goal
@@ -179,7 +179,6 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 | Decision | Blocks | Notes |
 |---|---|---|
 | Supported Python versions | [[plan#Steps#Step 4: Walk back through Python versions]] | uvloop declares `>=3.9`. Recommendation: start with the newest release and `main`, then add one older version per pass. The answer also becomes `requires-python`, which [[pyproject.toml]] leaves out until then. |
-| Where the repository is hosted | [[plan#Steps#Step 5: Continuous integration]] | Personal account or an organisation. |
 | Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. Recommendation: missing tests only at first. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
 
@@ -204,6 +203,12 @@ What turned out differently:
 - `requires-python` is absent, because choosing it would settle the supported-versions decision.
 - "An empty test run succeeds" is not possible as written: since 3.12 unittest exits with status 5 when no tests ran. One smoke test stands in.
 
+### Step 1b: Continuous integration
+
+Run the self-tests on GitHub Actions for every push, on three platforms. Done on 2026-12-28; the result is described in [[project#Continuous integration]].
+
+This was the first half of step 5. The owner moved it here so that every later step is checked on Linux, macOS and Windows as it lands, and settled the hosting decision: the owner's personal account. The matrix holds Python 3.15 alone and grows in [[plan#Steps#Step 4: Walk back through Python versions]].
+
 ### Step 2: Port the prototype
 
 Turn the prototype into the real entry point with its mechanics tested, on one interpreter.
@@ -226,6 +231,7 @@ Done when:
 
 - With a trivial subclass of the stock loop, every registered group passes completely. Record the group and test counts here.
 - The same holds on a source build of CPython `main`, including `reader_writer`.
+- CI is green on all three platforms. Windows matters because the stock loop there is the proactor loop and several groups behave differently on it.
 - [[plan#Design#Per-version data]] has moved to a permanent `lat.md/` file.
 
 ### Step 4: Walk back through Python versions
@@ -237,18 +243,18 @@ For each version, record which groups and classes exist, which seams they use, a
 Done when, for each version in the supported range:
 
 - The trivial stock-loop stand-in passes every registered group.
+- The version is in the CI matrix and green on all three platforms.
 - The permanent docs say what differs on that version and why.
 
-### Step 5: Continuous integration
+### Step 5: Scheduled run against CPython main
 
-Run the self-tests on every supported version and platform. Blocked on the hosting decision.
+Notice changes in CPython's tests when they are made, without waiting for a release.
 
-`actions/setup-python` interpreters ship the `test` package. Windows matters because the stock loop there is the proactor loop and several groups behave differently on it. The owner creates the remote repository; an agent only prepares the workflow files.
+The push-triggered workflow from [[plan#Steps#Step 1b: Continuous integration]] only runs released interpreters.
 
 Done when:
 
-- The workflow covers every supported version on Linux, macOS and Windows.
-- A scheduled job runs against CPython `main` and fails when a registered class no longer resolves.
+- A scheduled job runs the self-tests against CPython `main` and fails when a registered class no longer resolves.
 
 ### Step 6: Implementation-detail lists
 

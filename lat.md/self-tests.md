@@ -10,11 +10,23 @@ What the package's own test suite verifies. It uses stand-in loops built on the 
 
 The rules of [[adapter#Entry point]] are checked on synthetic groups instead of CPython's suites, so that the tests stay small and their outcomes are known.
 
-[[tests/synthetic.py]] has one class per [[adapter#Loop seams|loop seam]], each with a test that passes and a test that fails, and records the loop every test ran on. [[tests/test_mechanics.py#MechanicsTests]] replaces the group registry with these classes, and the capability table with a synthetic one, for the duration of each test.
+[[tests/synthetic.py]] has one class per [[adapter#Loop seams|loop seam]], each with a test that passes and a test that fails, and records the loop every test ran on. It also has classes with the shapes that need an [[adapter#Overrides|override]]. [[tests/test_mechanics.py#MechanicsTests]] replaces the group registry with these classes, and the capability table with a synthetic one, for the duration of each test.
 
 ### Every seam gets the factory's loops
 
 For each seam spelling, every test runs on a loop created by the caller's factory, and the factory is called once per test.
+
+### Fixture bases contribute no tests
+
+A group built on a class without a `setUp` of its own, with a second class below it for the fixtures, has only the tests of the first. An ID naming a test of the second class matches nothing.
+
+### Overrides come before the tests class
+
+A group whose class hard-codes its loop in `setUp` runs on the factory's loop when it lists an override that replaces that `setUp`.
+
+### Tests are skipped without the ssl module
+
+On an interpreter where `import ssl` fails, [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips a test before the rest of its `setUp` runs. Where the module exists it changes nothing.
 
 ### Classes are named and placed for the caller
 

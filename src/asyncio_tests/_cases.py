@@ -79,10 +79,12 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
     seen = set()
     loader = unittest.TestLoader()
     result = {}
-    for group, refs in _groups.GROUPS.items():
+    for group, spec in _groups.GROUPS.items():
         if group in skip_groups:
             continue
-        bases = tuple(_groups.resolve(ref) for ref in refs)
+        tests = _groups.resolve(spec.tests)
+        bases = (*map(_groups.resolve, spec.overrides), tests,
+                 *map(_groups.resolve, spec.bases))
         # @lat: [[adapter#Loop seams]]
         ns = {
             'loop_factory': staticmethod(loop_factory),
@@ -92,7 +94,13 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
         if module is not None:
             ns['__module__'] = module
         probe = type('_Probe', bases, {})
+        own = set(loader.getTestCaseNames(tests))
         for name in loader.getTestCaseNames(probe):
+            if name not in own:
+                # A test of a class that is only there for its fixtures.
+                # Test runners do not collect what is not callable.
+                ns[name] = None
+                continue
             test_id = f'{group}.{name}'
             seen.add(test_id)
             if test_id in skip_tests:

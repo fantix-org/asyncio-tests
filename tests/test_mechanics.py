@@ -6,7 +6,7 @@ import unittest
 import warnings
 from unittest import mock
 
-from asyncio_tests import _capabilities, _groups, make_test_cases
+from asyncio_tests import _capabilities, _fixtures, _groups, make_test_cases
 
 from . import synthetic
 
@@ -24,10 +24,11 @@ SYNTHETIC_CAPABILITIES = {
     'other_feature': (),
 }
 SYNTHETIC_GROUPS = {
-    'create_event_loop': (f'{synthetic.__name__}:CreateEventLoopMixin',
-                          'unittest:TestCase'),
-    'new_loop': (f'{synthetic.__name__}:NewLoopMixin', 'unittest:TestCase'),
-    'loop_factory': (f'{synthetic.__name__}:LoopFactoryTests',),
+    'create_event_loop': _groups.Group(
+        f'{synthetic.__name__}:CreateEventLoopMixin', ('unittest:TestCase',)),
+    'new_loop': _groups.Group(
+        f'{synthetic.__name__}:NewLoopMixin', ('unittest:TestCase',)),
+    'loop_factory': _groups.Group(f'{synthetic.__name__}:LoopFactoryTests'),
 }
 
 
@@ -79,6 +80,40 @@ class MechanicsTests(unittest.TestCase):
             self.assertEqual(result.errors, [])
             self.assertEqual(len(self.loops_made), 2)
             self.assertEqual(synthetic.loops_used, self.loops_made)
+
+    # @lat: [[self-tests#Mechanics#Fixture bases contribute no tests]]
+    def test_fixture_bases(self):
+        group = _groups.Group(
+            f'{synthetic.__name__}:BorrowingMixin',
+            (f'{synthetic.__name__}:CreateEventLoopMixin', 'unittest:TestCase'))
+        with mock.patch.dict(_groups.GROUPS, {'borrowing': group}, clear=True):
+            # The tests of the fixture class are not tests of the group.
+            with self.assertWarnsRegex(
+                    UserWarning, r"\['borrowing\.test_fail'\]"):
+                cases = make_test_cases(
+                    self.loop_factory, skip_tests=['borrowing.test_fail'])
+        [cls] = cases.values()
+        self.assertEqual(
+            unittest.defaultTestLoader.getTestCaseNames(cls), ['test_own'])
+        result = run(cls)
+        self.assertEqual(result.testsRun, 1)
+        self.assertTrue(result.wasSuccessful())
+        self.assertEqual(len(self.loops_made), 1)
+        self.assertEqual(synthetic.loops_used, self.loops_made)
+
+    # @lat: [[self-tests#Mechanics#Overrides come before the tests class]]
+    def test_overrides(self):
+        group = _groups.Group(
+            f'{synthetic.__name__}:HardCodedLoopTests',
+            overrides=(f'{synthetic.__name__}:SetUpOverride',))
+        with mock.patch.dict(_groups.GROUPS, {'hard_coded': group}, clear=True):
+            cases = make_test_cases(self.loop_factory)
+        [cls] = cases.values()
+        result = run(cls)
+        self.assertEqual(result.testsRun, 1)
+        self.assertTrue(result.wasSuccessful())
+        self.assertEqual(len(self.loops_made), 1)
+        self.assertEqual(synthetic.loops_used, self.loops_made)
 
     # @lat: [[self-tests#Mechanics#Classes are named and placed for the caller]]
     def test_generated_classes(self):
@@ -226,6 +261,35 @@ class MechanicsTests(unittest.TestCase):
                 expected_failures=['new_loop.test_fail',
                                    'create_event_loop.test_fail'],
                 skip_tests=['new_loop.test_no_such_test'])
+
+
+class FixtureTests(unittest.TestCase):
+
+    # @lat: [[self-tests#Mechanics#Tests are skipped without the ssl module]]
+    def test_needs_ssl(self):
+        ran = []
+
+        class Tests(_fixtures.NeedsSsl, unittest.TestCase):
+
+            def setUp(self):
+                super().setUp()
+                ran.append('setUp')
+
+            def test(self):
+                ran.append('test')
+
+        # None in sys.modules makes the import fail.
+        with mock.patch.dict(sys.modules, {'ssl': None}):
+            result = run(Tests)
+        self.assertTrue(result.wasSuccessful())
+        self.assertEqual(len(result.skipped), 1)
+        self.assertEqual(result.skipped[0][1], 'No ssl module')
+        self.assertEqual(ran, [])
+
+        result = run(Tests)
+        self.assertTrue(result.wasSuccessful())
+        self.assertEqual(result.skipped, [])
+        self.assertEqual(ran, ['setUp', 'test'])
 
 
 class ImportTests(unittest.TestCase):

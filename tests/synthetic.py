@@ -2,8 +2,9 @@
 
 There is one class per way in which CPython's shared tests obtain their loop.
 Each has a test that passes and a test that fails, and records the loop that
-every test ran on.  The module is not named ``test_*``, so no test runner
-collects it.
+every test ran on.  Further classes have the shapes that need more than a
+loop seam.  The module is not named ``test_*``, so no test runner collects
+it.
 """
 import asyncio
 import unittest
@@ -55,3 +56,32 @@ class LoopFactoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_fail(self):
         loops_used.append(asyncio.get_running_loop())
         self.fail('synthetic failure')
+
+
+class BorrowingMixin:
+    """Has no ``setUp`` of its own, the way ``test_events.SubprocessTestsMixin``
+    relies on being combined with ``EventLoopTestsMixin``."""
+
+    def test_own(self):
+        loops_used.append(self.loop)
+
+
+class HardCodedLoopTests(unittest.TestCase):
+    """Ignores every seam in ``setUp``, the way ``test_ssl.TestSSL`` does."""
+
+    def setUp(self):
+        super().setUp()
+        self.loop = asyncio.new_event_loop()
+        self.addCleanup(self.loop.close)
+
+    def test_pass(self):
+        loops_used.append(self.loop)
+
+
+class SetUpOverride:
+    """Corrects ``HardCodedLoopTests`` the way the package's fixtures do."""
+
+    def setUp(self):
+        super(HardCodedLoopTests, self).setUp()
+        self.loop = self.new_loop()
+        self.addCleanup(self.loop.close)

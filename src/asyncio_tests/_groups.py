@@ -1,33 +1,72 @@
 """The registry of test groups."""
 import importlib
+import typing
 
-# group name -> base classes of the generated test case, in MRO order, each
-# written as 'module:qualname'.  Group names are the stable identifiers; the
-# classes and modules behind them are free to change between Python versions.
-#
-# The references are strings so that importing this package never imports
-# ``test.test_asyncio``, which is missing from some Python distributions and
-# raises ``unittest.SkipTest`` on platforms without working sockets.
+
+class Group(typing.NamedTuple):
+    """How the test case of one group is put together.
+
+    Classes are written as 'module:qualname' strings, so that importing this
+    package never imports ``test.test_asyncio``, which is missing from some
+    Python distributions and raises ``unittest.SkipTest`` on platforms
+    without working sockets.
+
+    The generated class has the bases *overrides*, *tests*, *bases*, in
+    that order.
+    """
+
+    # The class whose tests make up the group.
+    tests: str
+    # What that class needs below it.  Tests defined here are left out.
+    bases: tuple = ()
+    # Fixtures of this package that correct the classes above, see
+    # ``_fixtures``.
+    overrides: tuple = ()
+
+
+_TESTCASE = 'unittest:TestCase'
+# CPython's base class for asyncio tests.
+_ASYNCIO_TESTCASE = 'test.test_asyncio.utils:TestCase'
+# The class that creates and closes the loop of the test_events mixins.
+_EVENTS_MIXIN = 'test.test_asyncio.test_events:EventLoopTestsMixin'
+
+# group name -> Group.  Group names are the stable identifiers; the classes
+# and modules behind them are free to change between Python versions.
 # @lat: [[adapter#Groups]]
 GROUPS = {
-    'events': ('test.test_asyncio.test_events:EventLoopTestsMixin',
-               'test.test_asyncio.utils:TestCase'),
-    'sock': ('test.test_asyncio.test_sock_lowlevel:BaseSockTestsMixin',
-             'test.test_asyncio.utils:TestCase'),
-    'sendfile': ('test.test_asyncio.test_sendfile:SendfileTestsBase',
-                 'test.test_asyncio.utils:TestCase'),
-    'buffered_proto': (
+    'events': Group(_EVENTS_MIXIN, (_ASYNCIO_TESTCASE,)),
+    # The mixin is only ever combined with EventLoopTestsMixin.
+    'subprocess_protocol': Group(
+        'test.test_asyncio.test_events:SubprocessTestsMixin',
+        (_EVENTS_MIXIN, _ASYNCIO_TESTCASE)),
+    'sock': Group('test.test_asyncio.test_sock_lowlevel:BaseSockTestsMixin',
+                  (_ASYNCIO_TESTCASE,)),
+    'sendfile': Group('test.test_asyncio.test_sendfile:SendfileTestsBase',
+                      (_ASYNCIO_TESTCASE,)),
+    'buffered_proto': Group(
         'test.test_asyncio.test_buffered_proto:BaseTestBufferedProtocol',
-        'unittest:TestCase'),
-    'start_server': ('test.test_asyncio.test_server:BaseStartServer',
-                     'unittest:TestCase'),
-    'start_tls': ('test.test_asyncio.test_sslproto:BaseStartTLS',
-                  'unittest:TestCase'),
-    'server_context': (
+        (_TESTCASE,)),
+    'start_server': Group('test.test_asyncio.test_server:BaseStartServer',
+                          (_TESTCASE,)),
+    'start_tls': Group('test.test_asyncio.test_sslproto:BaseStartTLS',
+                       (_TESTCASE,),
+                       overrides=('asyncio_tests._fixtures:NeedsSsl',)),
+    'ssl': Group('test.test_asyncio.test_ssl:TestSSL',
+                 overrides=('asyncio_tests._fixtures:SslSetUp',)),
+    'server_context': Group(
         'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
-        'unittest:TestCase'),
+        (_TESTCASE,)),
+    'server_context_ssl': Group(
+        'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
+        (_TESTCASE,),
+        overrides=('asyncio_tests._fixtures:ServerSslContexts',)),
+    'subprocess': Group(
+        'test.test_asyncio.test_subprocess:SubprocessMixin',
+        (_ASYNCIO_TESTCASE,),
+        overrides=('asyncio_tests._fixtures:AsyncioRunFactory',
+                   'asyncio_tests._fixtures:LoopSetUp')),
     # Based on IsolatedAsyncioTestCase, so it needs no separate base.
-    'locks': ('test.test_asyncio.test_locks:LockTests',),
+    'locks': Group('test.test_asyncio.test_locks:LockTests'),
 }
 
 

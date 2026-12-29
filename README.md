@@ -37,8 +37,9 @@ globals().update(make_test_cases(
 ```
 
 The tests come in groups, and each group becomes one class named after it,
-such as `MySockTests`. The groups so far are `events`, `sock`, `sendfile`,
-`buffered_proto`, `start_server`, `start_tls`, `server_context` and `locks`.
+such as `MySockTests`. The groups so far are `events`, `subprocess_protocol`,
+`sock`, `sendfile`, `buffered_proto`, `start_server`, `start_tls`, `ssl`,
+`server_context`, `server_context_ssl`, `subprocess` and `locks`.
 
 asyncio allows a loop to leave some methods unimplemented, as its own
 proactor loop on Windows does with `add_reader()` and `add_writer()`. Name

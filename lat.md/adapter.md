@@ -18,15 +18,53 @@ Checked with unittest and pytest 9.2.0 on Python 3.15.3: both collect and run th
 
 A group is a named set of tests backed by one class in `test.test_asyncio`. The group names are the package's own stable identifiers; the classes behind them may differ between Python versions.
 
-[[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to the base classes of the generated test case, written as `module:qualname` strings. [[src/asyncio_tests/_groups.py#resolve]] turns them into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
+[[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to a [[src/asyncio_tests/_groups.py#Group]], which names three kinds of classes as `module:qualname` strings: the class whose tests make up the group, the bases that class needs below it, and the [[adapter#Overrides|overrides]] that go ahead of it. [[src/asyncio_tests/_groups.py#resolve]] turns the strings into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
 
-Eight groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 146 tests on 3.15.3: `events` (73), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `server_context` (6) and `locks` (12). The registry does not vary by Python version yet.
+Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` and CPython only ever combines it with `EventLoopTestsMixin`, so the `subprocess_protocol` group takes the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
+
+Twelve groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 230 tests on 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12). The registry does not vary by Python version yet.
 
 ## Loop seams
 
 Every generated class supplies the loop in all three ways CPython's shared tests ask for one, so a caller never needs to know which one a group uses.
 
 The class defines `create_event_loop()` and `new_loop()` methods and a `loop_factory` class attribute, all backed by the caller's loop factory. Which test classes use which spelling is listed in [[plan#Background#How the tests obtain a loop]]. The attribute is a `staticmethod`, because `IsolatedAsyncioTestCase` reads it from the instance and a plain function would be bound as a method.
+
+## Overrides
+
+Corrections for the places where CPython's shared test classes cannot run on a foreign loop as they are. CPython's tests are never edited; a group lists mixins from [[src/asyncio_tests/_fixtures.py]] that go ahead of the CPython classes.
+
+Whether an override is complete is checked by [[self-tests#Real groups#Every test runs on the factory's loops]], not by the tests passing: on a stock loop they pass without any override.
+
+### Groups that leave the loop to their subclasses
+
+`SubprocessMixin` in `test_subprocess` has no `setUp`. Each of CPython's concrete classes adds one that creates a hard-coded loop, and [[src/asyncio_tests/_fixtures.py#LoopSetUp]] adds the same one with the `new_loop()` seam for the `subprocess` group.
+
+CPython's Unix classes also add two tests about the child watcher of the stock loop. They are not part of the mixin and so not part of the group.
+
+### A hard-coded loop in setUp
+
+`TestSSL.setUp()` calls `asyncio.new_event_loop()` although the class has a `new_loop()` method. [[src/asyncio_tests/_fixtures.py#SslSetUp]] replaces it for the `ssl` group with a copy that calls `new_loop()`.
+
+The copy starts its `super()` chain after `TestSSL`, so the original does not run. Redirecting `asyncio.new_event_loop` while the original runs would need no copy, but it recurses when the caller's factory itself calls `asyncio.new_event_loop()`.
+
+### Tests that call asyncio.run
+
+Three `subprocess` tests on Python 3.15 run their body with `asyncio.run(main())`. Without a loop factory that creates a stock loop, so they would never touch the loop under test.
+
+[[src/asyncio_tests/_fixtures.py#AsyncioRunFactory]] replaces `asyncio.run` with a version whose `loop_factory` defaults to the caller's, from `setUp` until the cleanups, for every test of the group. It does not name the three tests, so it also covers such a test added in another Python version.
+
+### Skips of the concrete classes
+
+CPython skips its concrete start-TLS classes with a decorator when the interpreter has no `ssl` module. A class built from `BaseStartTLS` does not inherit that, so [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips the tests of `start_tls` in `setUp`.
+
+The `ssl` group needs no such override: `TestSSL` carries the decorator itself, and unittest's skip marker is inherited by subclasses.
+
+### The SSL variant of server_context
+
+CPython runs the `ServerContextvarsTestCase` tests twice, the second time in a subclass whose `setUp` creates a server and a client SSL context. The second run is the group `server_context_ssl`.
+
+[[src/asyncio_tests/_fixtures.py#ServerSslContexts]] does what that subclass does. It is a group of its own because a group is one class, and both runs have the same test names.
 
 ## Generated classes
 

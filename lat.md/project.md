@@ -51,7 +51,7 @@ pytest runs the same suite, but it is not a development dependency and nothing d
 
 ## Continuous integration
 
-[[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. The repository is hosted at `github.com/fantix/asyncio-tests`.
+[[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. The repository is hosted at `github.com/fantix-org/asyncio-tests`.
 
 - Windows is in the matrix because the stock loop there is the proactor loop, while Linux and macOS use the selector loop.
 - The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names only Python versions the package has been verified on.

@@ -53,23 +53,9 @@ Event loop policies were removed in 3.16, so a loop factory is the only way to p
 
 The loop-independent tests fall into groups, each backed by one mixin class. The group names are this package's own stable identifiers.
 
-Group A drives a real loop through public API with real sockets, pipes and subprocesses:
+Group A drives a real loop through public API with real sockets, pipes and subprocesses. All of it is registered: [[adapter#Groups]] has the groups and the classes behind them, and [[versions#Verified versions]] has the test counts.
 
-| Group | Class | File | Tests | Loop seam on `main` |
-|---|---|---|---|---|
-| `events` | `EventLoopTestsMixin` | `test_events.py` | 73 | `create_event_loop()` |
-| `reader_writer` | `ReaderWriterTestsMixin` | `test_events.py` | 25 | none of its own; needs `EventLoopTestsMixin.setUp` |
-| `subprocess_protocol` | `SubprocessTestsMixin` | `test_events.py` | 14 | none of its own; needs `EventLoopTestsMixin.setUp` |
-| `sock` | `BaseSockTestsMixin` | `test_sock_lowlevel.py` | 15 | `create_event_loop()` |
-| `sendfile` | `SendfileTestsBase` | `test_sendfile.py` | 24 | `create_event_loop()` |
-| `start_tls` | `BaseStartTLS` | `test_sslproto.py` | 17 | `new_loop()` |
-| `ssl` | `TestSSL` | `test_ssl.py` | 27 | hard-coded in `setUp`; `new_loop()` exists but is never called |
-| `server_context` | `ServerContextvarsTestCase` | `test_server_context.py` | 6, plus an SSL variant | `loop_factory` |
-| `start_server` | `BaseStartServer` | `test_server.py` | 1 | `new_loop()` |
-| `buffered_proto` | `BaseTestBufferedProtocol` | `test_buffered_proto.py` | 1 | `new_loop()` |
-| `subprocess` | `SubprocessMixin` | `test_subprocess.py` | 45 | hard-coded in each concrete class's `setUp` |
-
-`ReaderWriterTestsMixin` was added on 2026-12-21 and exists only on `main`. The mixin names are old and stable: they were introduced between 2013 and 2018, and only one was ever renamed (`SendfileBase` to `SendfileTestsBase`, in the year it was introduced).
+The mixin names are old and stable: they were introduced between 2013 and 2018, and only one was ever renamed (`SendfileBase` to `SendfileTestsBase`, in the year it was introduced). `ReaderWriterTestsMixin` is the exception in age, added on 2026-12-21.
 
 Group B tests asyncio's high-level library on top of a loop and is mostly based on `IsolatedAsyncioTestCase`: `test_locks`, `test_queues`, `test_timeouts`, `test_taskgroups`, `test_waitfor`, `test_staggered`, `test_threads`, `test_futures2`, and parts of `test_server.py`. On `main`, subclassing with a custom `loop_factory` was tried and works for `TimeoutTests` (40 tests), `BaseTestTaskGroup` (68), `LockTests` (13) and `AsyncioWaitForTest` (17). Two shapes need care: `TimeoutTests` is a concrete class with no mixin, and `TestEagerTaskTaskGroup.loop_factory` hard-codes `asyncio.EventLoop()`. `test_streams.StreamTests` (81 tests) hard-codes `asyncio.new_event_loop()` in `setUp`.
 
@@ -79,7 +65,7 @@ Never in scope: tests of the stock loops' internals, built on mocks or on the vi
 
 Places where shared tests assume a stock loop. The list comes from a regex scan of `main` and each entry must be confirmed by reading the code before it is relied on.
 
-- **Test base.** `test_asyncio.utils.TestCase.close_loop` reads `loop._default_executor`, so teardown raises `AttributeError` for any loop that is not a `BaseEventLoop`. `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock` by default.
+- **Test base.** `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock` by default. `close_loop` was the other entry and is solved, see [[adapter#Overrides#Closing a loop that is not a BaseEventLoop]].
 - **`test_events.py`.** `test_internal_fds`, `test_timeout_rounding` (replaces `loop._run_once`), `test_prompt_cancellation` (`loop._stop_serving`), `test_cancelled_reader_handle_is_removed` and its writer twin (`loop._add_reader`), `test_unclosed_pipe_transport` (asserts repr text), and one test that patches `asyncio.base_events.socket`.
 - **Transport type assertions.** Five `assertIsInstance(tr, asyncio.Transport)` in `test_events.py` and one in `test_sock_lowlevel.py`. Whether a transport must subclass `asyncio.Transport` is not documented.
 - **`test_sendfile.py`.** Five tests use `loop._sendfile_native`, `base_events`, or private transport attributes.
@@ -120,7 +106,9 @@ Some shared tests can only pass on a stock loop because they reach into its inte
 
 This is what separates "this loop behaves differently" from "this test was never about loop behaviour", and it is the part consumers would otherwise each rediscover. Whether to offer an opt-in to run them anyway is decided when the list is built.
 
-Proposed way to build and check the list without any third-party loop: a stand-in loop inside this package's own test suite that delegates to a real loop without subclassing `BaseEventLoop`. Tests that touch `loop._something` fail on it. It returns stock transports, so it does not catch transport-level coupling. This technique is untested for whole groups.
+Proposed way to build and check the list without any third-party loop: a stand-in loop inside this package's own test suite that delegates to a real loop without subclassing `BaseEventLoop`. Tests that touch `loop._something` fail on it. It returns stock transports, so it does not catch transport-level coupling.
+
+The technique was tried once by hand during step 3, on Python 3.15.3 on macOS, with an object that forwards every public attribute to a stock loop. Of the 230 tests, 217 passed, 5 were skipped and 8 did not pass: 2 in `events` (`_run_once`, `_stop_serving`), 1 in `sendfile`, 1 in `subprocess` and 4 in `ssl`. The 8 were not triaged, and the 4 in `ssl` look like an effect of the forwarding itself. The stand-in is not in the repository.
 
 ### Backports
 
@@ -138,7 +126,7 @@ Whether backports only add missing tests, or also replace an old version's coupl
 
 The package tests itself with stand-in loops, so its CI needs no third-party code. What exists is specified in [[self-tests]].
 
-Still to come: the stock-loop stand-in must pass every group on every supported version, and each version must resolve every group it claims to have.
+Still to come: the stock-loop stand-in must pass every group on every supported version, not only on the newest one.
 
 ### What the package does not do
 
@@ -205,22 +193,28 @@ What turned out differently:
 
 ### Step 3: Every group green on one version
 
-Register all group A groups for the newest released Python and get a stand-in stock loop to pass them all.
+Register all group A groups for the newest released Python and get a stand-in stock loop to pass them all. Done on 2026-12-29; the result is described in [[adapter#Overrides]] and [[versions]].
 
-This is where the version's quirks surface: groups without their own seam, `TestSSL.setUp`, `close_loop`, the `subprocess` group's hard-coded loops, the SSL variant of `server_context`. Solve each in the package's per-version data, never by editing CPython's tests.
+Thirteen groups are registered. The stock-loop stand-in passes the twelve that Python 3.15.3 has, 230 tests, on Linux, macOS and Windows, and all thirteen, 267 tests, on CPython `main` on macOS. The counts per group are in [[versions#Verified versions]].
 
-Done when:
+What turned out differently:
 
-- With a trivial subclass of the stock loop, every registered group passes completely. Record the group and test counts here.
-- The same holds on a source build of CPython `main`, including `reader_writer`.
-- CI is green on all three platforms. Windows matters because the stock loop there is the proactor loop and several groups behave differently on it.
-- [[plan#Design#Per-version data]] has moved to a permanent `lat.md/` file.
+- "Every group passes on the stock loop" was not a usable criterion. Without any override all groups passed, because `TestSSL.setUp` and three `subprocess` tests create a stock loop themselves and never touch the factory. The self-tests now also require [[self-tests#Real groups#Every test runs on the factory's loops]], and that is what the overrides were built against.
+- The SSL variant of `server_context` became a group of its own, `server_context_ssl`, so there are thirteen groups and not twelve.
+- The groups without a seam of their own take `EventLoopTestsMixin` as a base, and its tests are hidden from them. Only a group's first class contributes tests.
+- A capability entry can be a whole group, because no `reader_writer` test can pass without `add_reader()`. No further capability turned up.
+- `start_tls` is skipped on an interpreter without the `ssl` module, as CPython's concrete classes are. This was not checked on such an interpreter, only by making the import fail.
+- `close_loop` cannot fail on a stock loop, so the stand-in could not show it. It was checked by hand with a loop that forwards to a stock loop, see [[plan#Design#Implementation-detail tests]].
+- `main` was checked with the owner's local build: the test files are those of commit `ec292f7b25d`, at least 80 commits behind `origin/main`, and the interpreter binary was built on 2026-12-27 from a local branch.
+- Nothing about 3.16 has run on Windows, where it differs most, see [[versions#Python 3.16]]. [[plan#Steps#Step 5: Scheduled run against CPython main]] has to cover it.
 
 ### Step 4: Walk back through Python versions
 
 Extend support one older Python version at a time. Blocked on the supported-versions decision.
 
 For each version, record which groups and classes exist, which seams they use, and what needs overriding. Expect surprises: `IsolatedAsyncioTestCase.loop_factory` and `asyncio.EventLoop` are missing on 3.11, and loop policies still exist before 3.16.
+
+A group can already name the first version that has it, see [[versions#Groups by version]]. Overrides and capability entries have no version condition yet. Two of them are known to depend on the version: the override for `asyncio.run` needs its `loop_factory` parameter, and the self-tests' stand-in is a subclass of `asyncio.EventLoop`. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
 Done when, for each version in the supported range:
 
@@ -237,6 +231,7 @@ The push-triggered workflow from [[plan#Steps#Step 1b: Continuous integration]] 
 Done when:
 
 - A scheduled job runs the self-tests against CPython `main` and fails when a registered class no longer resolves.
+- The job runs on Windows as well, where the changes in [[versions#Python 3.16]] have never run.
 
 ### Step 6: Implementation-detail lists
 

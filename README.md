@@ -57,7 +57,8 @@ between Python versions.
 
 Early development, tried on Python 3.15 only. Still planned:
 
-- More groups, and support for older Python versions.
+- Groups for asyncio's high-level library, such as queues, timeouts, task
+  groups and streams, and support for older Python versions.
 - Skipping, by default, the tests that can only pass on the stock loops
   because they reach into their internals.
 - **Backports.** Copies of tests that were added to newer CPython versions,

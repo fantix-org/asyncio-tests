@@ -1,0 +1,48 @@
+# Project
+
+How `asyncio-tests` is packaged, licensed and developed. The choices follow from two facts: the package builds on CPython's own tests, and it only works on interpreters that ship them.
+
+## Distribution
+
+A pure-Python distribution with no runtime dependencies, published as `asyncio-tests` and imported as `asyncio_tests`.
+
+[[pyproject.toml]] builds it with hatchling from a `src/` layout. The layout keeps the working tree off `sys.path`, so the self-tests only pass against an installed copy, which is also how consumers will use the package.
+
+- The sdist lists its contents explicitly. Hatchling reads only the top-level `.gitignore`, so its default selection ships `lat.md/` together with that directory's git-ignored local configuration and search cache.
+- `requires-python` is not declared, because the supported Python range is still an [[plan#Open decisions|open decision]]. As a side effect hatchling tags the wheel `py2.py3-none-any`.
+
+## Licence
+
+The package's own code is Apache-2.0. Tests copied from CPython keep CPython's licence, PSF-2.0, so the distribution carries two licences once it contains such copies.
+
+The PSF licence is not used for the package's own code although CPython's tests are what it builds on. Its text names the PSF as licensor and Python as the software, and the PSF's licence FAQ says it was written only for Python and its standard library.
+
+Code copied from CPython is different: the PSF licence requires that its text and the PSF copyright notice stay with every copy, so such files cannot be relicensed along with the rest.
+
+The distribution contains no CPython code today, so [[pyproject.toml]] declares `Apache-2.0` alone and [[LICENSE]] is the unmodified Apache-2.0 text.
+
+## Development environment
+
+Development needs an interpreter that ships CPython's `test` package, because every test the package offers comes from `test.test_asyncio`.
+
+uv creates the virtual environment and installs the package into it, always from an interpreter named explicitly. [[pyproject.toml]] sets uv's `python-preference` to `only-system`, so uv refuses to fall back to one of its own interpreters. That setting does not protect against the Python bundled with macOS, which uv treats as a system interpreter. The commands are in [[README.md]].
+
+### Where the test package is available
+
+Not every Python distribution ships the `test` package, and the ones most convenient for development are among those that leave it out.
+
+| Distribution | Ships `test.test_asyncio` | Checked |
+|---|---|---|
+| Homebrew | yes | 3.11.18, 3.14.11, 3.15.3 |
+| Source build of CPython | yes | `main` |
+| GitHub `actions/setup-python` | yes | 3.9.25, 3.15.3 (package contents) |
+| uv-managed | no | 3.10 to 3.12 |
+| Python bundled with macOS | no | 3.9.6 |
+
+## Self-tests
+
+The package's own tests use plain `unittest` and live in [[tests]], so they run wherever CPython's suite runs and add no development dependency.
+
+Run them with `python -m unittest` from the repository root, in an environment where the package is installed. `tests` is a regular package because unittest discovery only descends into directories that are packages.
+
+[[tests/test_package.py#PackageTests#test_import]] checks that the installed package imports. Since Python 3.12 a run that collects no tests exits with status 5, so the suite must always contain at least one test.

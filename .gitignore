@@ -2,3 +2,6 @@
 .claude
 .mcp.json
 .idea
+.venv
+__pycache__
+dist

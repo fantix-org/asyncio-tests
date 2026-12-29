@@ -90,9 +90,7 @@ Places where shared tests assume a stock loop. The list comes from a regex scan 
 
 ### Where the test package is available
 
-The adapter needs the interpreter's own `test` package, and not every Python distribution ships it.
-
-Checked on the owner's machine on 2026-12-28: Homebrew's 3.11.18, 3.14.11 and 3.15.3 have it, as does a source build of `main`. Every uv-managed interpreter tried (3.10 to 3.12) lacks it, and so does the macOS system 3.9.6. Pythons installed by GitHub's `actions/setup-python` have it (package contents checked for 3.9.25 and 3.15.3).
+The adapter needs the interpreter's own `test` package, and not every Python distribution ships it. Which ones do is recorded in [[project#Development environment#Where the test package is available]].
 
 Detect it with `try: import ...` and `except ImportError`. `importlib.util.find_spec('test.test_asyncio')` raises `ModuleNotFoundError` instead of returning `None` when the parent package is missing.
 
@@ -153,7 +151,7 @@ Copies of tests that exist in newer CPython, offered on interpreters that lack t
 - **Native wins.** When the running interpreter has the test, the interpreter's version runs. A copy is active only on versions that lack it.
 - **Applicability.** A newer test may rely on newer high-level asyncio behaviour or on newer helpers in `test_asyncio`. Each copy states the versions it applies to, so that a failure on an old Python points at the loop and not at the standard library.
 - **Drift.** Scheduled CI compares every copy against CPython `main` and fails when upstream has changed it.
-- **Licence.** Copied tests are PSF-2.0 code. See [[plan#Open decisions]].
+- **Licence.** Copied tests stay PSF-2.0 while the package's own code is Apache-2.0, see [[project#Licence]]. The first copy brings the PSF-2.0 text in a `LICENSE-PSF` file that says which files it covers, and changes the declared expression to `Apache-2.0 AND PSF-2.0`. Each copied file carries `SPDX-License-Identifier: PSF-2.0` next to its source commit.
 
 Whether backports only add missing tests, or also replace an old version's coupled test with its cleaned-up successor, is an open decision.
 
@@ -180,9 +178,7 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 
 | Decision | Blocks | Notes |
 |---|---|---|
-| Licence | [[plan#Steps#Step 1: Project skeleton]] | Backports are verbatim PSF-2.0 code. `typing_extensions` uses the PSF licence for that reason. uvloop is MIT or Apache-2.0. |
-| Supported Python versions | [[plan#Steps#Step 4: Walk back through Python versions]] | uvloop declares `>=3.9`. Recommendation: start with the newest release and `main`, then add one older version per pass. |
-| Build backend and dev tooling | [[plan#Steps#Step 1: Project skeleton]] | Pure Python, no runtime dependencies. Development interpreters must ship the `test` package, which rules out uv-managed Pythons. |
+| Supported Python versions | [[plan#Steps#Step 4: Walk back through Python versions]] | uvloop declares `>=3.9`. Recommendation: start with the newest release and `main`, then add one older version per pass. The answer also becomes `requires-python`, which [[pyproject.toml]] leaves out until then. |
 | Where the repository is hosted | [[plan#Steps#Step 5: Continuous integration]] | Personal account or an organisation. |
 | Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. Recommendation: missing tests only at first. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
@@ -199,14 +195,14 @@ The repository is at `~/asyncio-tests`, with `lat.md/` initialised by lat.md 0.1
 
 ### Step 1: Project skeleton
 
-Make the repository an installable, empty Python package with a way to run tests. Blocked on the licence and tooling decisions.
+Make the repository an installable, empty Python package with a way to run tests. Done on 2026-12-28; the result is described in [[project]].
 
-Produce `pyproject.toml`, the `asyncio_tests` package with no functionality, a licence file, and a short README stating the goal from [[plan#Goal]]. Tests for the package itself use plain `unittest` so they run wherever CPython's suite runs.
+The owner settled both decisions that blocked this step: Apache-2.0 for the package's own code with PSF-2.0 kept for copied tests, and hatchling with uv on explicitly named interpreters. The editable install and the built wheel were checked on Homebrew's 3.11.18, 3.14.11 and 3.15.3.
 
-Done when:
+What turned out differently:
 
-- The package installs into an interpreter that ships the `test` package, and an empty test run succeeds there.
-- `lat check` passes.
+- `requires-python` is absent, because choosing it would settle the supported-versions decision.
+- "An empty test run succeeds" is not possible as written: since 3.12 unittest exits with status 5 when no tests ran. One smoke test stands in.
 
 ### Step 2: Port the prototype
 
@@ -279,7 +275,7 @@ Done when:
 
 ### Step 8: Backport mechanism
 
-Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Blocked on the two backport decisions and the licence.
+Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Blocked on the two backport decisions.
 
 Implement the rules in [[plan#Design#Backports]]. A candidate for the first backport is `ReaderWriterTestsMixin`, which exists only on `main`; check its applicability to older versions before choosing it.
 
@@ -287,6 +283,7 @@ Done when:
 
 - One backported group or test runs on an older version and is replaced by the native one where that exists.
 - The drift check compares the copy against CPython `main` in scheduled CI.
+- The licence changes from [[plan#Design#Backports]] are made, and both licence files are present in the built wheel and sdist.
 - The mechanism is described in a permanent `lat.md/` file.
 
 ### Step 9: Group B

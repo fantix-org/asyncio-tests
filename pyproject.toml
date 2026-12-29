@@ -1,0 +1,23 @@
+[project]
+name = "asyncio-tests"
+version = "0.1.0.dev0"
+description = "Run CPython's own asyncio tests against any event loop implementation"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Fantix King" }]
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+# Hatchling reads only the top-level .gitignore, so without an explicit list
+# the sdist picks up lat.md/ together with its git-ignored local files.
+include = ["/src", "/tests", "/LICENSE", "/README.md"]
+
+[tool.uv]
+# uv-managed interpreters are built without the `test` package, which this
+# project cannot work without.
+python-preference = "only-system"

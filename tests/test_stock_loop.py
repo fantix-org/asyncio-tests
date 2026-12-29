@@ -45,7 +45,7 @@ class OnlyFactoryLoops:
     def tearDown(self):
         super().tearDown()
         self.assertEqual(
-            {cls.__name__ for cls in self._loops_created}, {'StockLoop'},
+            set(self._loops_created), {StockLoop},
             'the test must create its loops with the factory, and only so')
 
 

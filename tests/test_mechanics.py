@@ -94,12 +94,12 @@ class MechanicsTests(unittest.TestCase):
         group = _groups.Group(
             f'{synthetic.__name__}:BorrowingMixin',
             (f'{synthetic.__name__}:CreateEventLoopMixin', 'unittest:TestCase'))
-        with mock.patch.dict(_groups.GROUPS, {'borrowing': group}, clear=True):
-            # The tests of the fixture class are not tests of the group.
-            with self.assertWarnsRegex(
-                    UserWarning, r"\['borrowing\.test_fail'\]"):
-                cases = make_test_cases(
-                    self.loop_factory, skip_tests=['borrowing.test_fail'])
+        # The tests of the fixture class are not tests of the group.
+        with (mock.patch.dict(_groups.GROUPS, {'borrowing': group}, clear=True),
+              self.assertWarnsRegex(
+                  UserWarning, r"\['borrowing\.test_fail'\]")):
+            cases = make_test_cases(
+                self.loop_factory, skip_tests=['borrowing.test_fail'])
         [cls] = cases.values()
         self.assertEqual(
             unittest.defaultTestLoader.getTestCaseNames(cls), ['test_own'])
@@ -385,7 +385,9 @@ class FixtureTests(unittest.TestCase):
         calls = []
 
         class Loop:
-            _fd_polls = {}
+
+            def __init__(self):
+                self._fd_polls = {}
 
         class Base(unittest.TestCase):
 

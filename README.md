@@ -43,10 +43,10 @@ such as `MySockTests`. The groups so far are `events`, `subprocess_protocol`,
 `reader_writer` from Python 3.16 on.
 
 asyncio allows a loop to leave some methods unimplemented, as its own
-proactor loop on Windows does with `add_reader()` and `add_writer()`. Name
-such a capability in `unsupported` and the tests that need it are skipped;
-`add_reader` is the only one so far. No test is skipped this way unless you
-ask for it.
+proactor loop on Windows did with `add_reader()` and `add_writer()` before
+Python 3.16. Name such a capability in `unsupported` and the tests that need
+it are skipped; `add_reader` is the only one so far. No test is skipped this
+way unless you ask for it.
 
 A test listed in `expected_failures` that starts passing is reported as an
 unexpected success and fails the run, so the list can only shrink. A test ID

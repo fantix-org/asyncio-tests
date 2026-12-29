@@ -6,7 +6,7 @@ Turns a loop factory into `unittest.TestCase` classes built from the loop-indepe
 
 [[src/asyncio_tests/_cases.py#make_test_cases]] takes a loop factory and returns a dict mapping class names to test classes, one class per [[adapter#Groups|group]].
 
-A loop implementation's whole integration is a test module that does `globals().update(make_test_cases(my_factory, prefix='My', ...))`. [[tests/test_stock_loop.py]] is such a module.
+A loop implementation's whole integration is a test module that does `globals().update(make_test_cases(my_factory, prefix='My', ...))`. [[tests/test_stock_loop.py]] builds its classes this way.
 
 - The loop factory is a no-argument callable returning a new loop, the same concept as in `asyncio.run(loop_factory=...)` and `asyncio.Runner`.
 - The function returns classes instead of implementing the `load_tests` protocol, because pytest ignores `load_tests` while both unittest and pytest collect `TestCase` subclasses found in a module's namespace.
@@ -20,7 +20,7 @@ A group is a named set of tests backed by one class in `test.test_asyncio`. The 
 
 [[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to the base classes of the generated test case, written as `module:qualname` strings. [[src/asyncio_tests/_groups.py#resolve]] turns them into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
 
-Six groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 125 tests on 3.15.3: `events` (73), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1) and `locks` (12). The registry does not vary by Python version yet.
+Eight groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 146 tests on 3.15.3: `events` (73), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `server_context` (6) and `locks` (12). The registry does not vary by Python version yet.
 
 ## Loop seams
 

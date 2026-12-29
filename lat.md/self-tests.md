@@ -82,6 +82,14 @@ Every test of every registered group passes on a trivial subclass of `asyncio.Ev
 
 On Windows the stock loop is the proactor loop, so [[tests/test_stock_loop.py#UNSUPPORTED]] declares `add_reader` as an [[adapter#Unsupported capabilities|unsupported capability]] there, the way a third-party loop would. That makes the stock loop on Windows the check that the capability's test list is complete.
 
+### Every test runs on the factory's loops
+
+While a test of a registered group runs, at least one event loop is created, and every loop created is the factory's.
+
+A group whose tests create a stock loop of their own passes on the stock loop whatever the factory returns, so passing alone would not show that the group tests the caller's loop. [[tests/test_stock_loop.py#OnlyFactoryLoops]] is mixed into every generated class and records the type of each loop created during a test, by wrapping `asyncio.BaseEventLoop.__init__` for the duration of that test.
+
+A test that is skipped before its `setUp` finished is not checked.
+
 ### Every capability test exists
 
 Every test ID in the capability table names a registered group and a test that exists in it. This is what notices such a test being renamed or removed in CPython.

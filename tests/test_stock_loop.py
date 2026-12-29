@@ -1,12 +1,13 @@
 """The real groups, run on a stand-in for a third-party loop.
 
-This module is also what an event loop implementation's integration looks
-like: one call to the entry point, with the classes it returns added to the
-module's namespace.
+The classes are built the way an event loop implementation builds them: one
+call to the entry point from the module that holds them.  Here each class
+also gets a check that its tests really ran on the loops they were given.
 """
 import asyncio
 import sys
 import unittest
+from unittest import mock
 
 from asyncio_tests import _capabilities, _groups, make_test_cases
 
@@ -19,10 +20,44 @@ class StockLoop(asyncio.EventLoop):
 # and add_writer().
 UNSUPPORTED = ['add_reader'] if sys.platform == 'win32' else []
 
+
+# @lat: [[self-tests#Real groups#Every test runs on the factory's loops]]
+class OnlyFactoryLoops:
+    """Fail a test that created an event loop without asking the factory.
+
+    Such a test passes on a stock loop whatever the factory returns, so its
+    passing would say nothing about the loop under test.
+    """
+
+    def run(self, result=None):
+        created = self._loops_created = []
+        base_init = asyncio.BaseEventLoop.__init__
+
+        def init(loop, *args, **kwargs):
+            created.append(type(loop))
+            base_init(loop, *args, **kwargs)
+
+        with mock.patch.object(asyncio.BaseEventLoop, '__init__', init):
+            return super().run(result)
+
+    def tearDown(self):
+        super().tearDown()
+        self.assertEqual(
+            {cls.__name__ for cls in self._loops_created}, {'StockLoop'},
+            'the test must create its loops with the factory, and only so')
+
+
+def only_factory_loops(cases):
+    """Return *cases* with the check added to every class."""
+    return {name: type(name, (OnlyFactoryLoops, cls),
+                       {'__module__': cls.__module__})
+            for name, cls in cases.items()}
+
+
 # Any failure in these classes is a bug in this package.
 # @lat: [[self-tests#Real groups#Stock loop passes every group]]
-globals().update(make_test_cases(
-    StockLoop, prefix='Stock', unsupported=UNSUPPORTED))
+globals().update(only_factory_loops(make_test_cases(
+    StockLoop, prefix='Stock', unsupported=UNSUPPORTED)))
 
 
 def group_tests(group):

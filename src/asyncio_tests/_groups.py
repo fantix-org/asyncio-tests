@@ -21,6 +21,11 @@ GROUPS = {
         'unittest:TestCase'),
     'start_server': ('test.test_asyncio.test_server:BaseStartServer',
                      'unittest:TestCase'),
+    'start_tls': ('test.test_asyncio.test_sslproto:BaseStartTLS',
+                  'unittest:TestCase'),
+    'server_context': (
+        'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
+        'unittest:TestCase'),
     # Based on IsolatedAsyncioTestCase, so it needs no separate base.
     'locks': ('test.test_asyncio.test_locks:LockTests',),
 }

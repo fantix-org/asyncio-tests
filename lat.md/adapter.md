@@ -36,6 +36,14 @@ Corrections for the places where CPython's shared test classes cannot run on a f
 
 Whether an override is complete is checked by [[self-tests#Real groups#Every test runs on the factory's loops]], not by the tests passing: on a stock loop they pass without any override.
 
+### Closing a loop that is not a BaseEventLoop
+
+`test_asyncio.utils.TestCase.close_loop()` reads `loop._default_executor`, so the cleanup of every test raises `AttributeError` for a loop that is not a `BaseEventLoop`. [[src/asyncio_tests/_fixtures.py#CloseLoop]] replaces it in every group built on that class.
+
+A stock loop is passed on to CPython's method, so that it is closed exactly as in CPython's own runs. Any other loop gets the same steps through public API: `shutdown_default_executor()` unless the loop is closed already, then `close()`. CPython's method has one more branch, for a closed loop that still holds an executor, which has no public equivalent.
+
+The stock-loop self-tests cannot show this problem. It was seen once with a hand-made loop that forwards every public attribute to a stock loop without being a `BaseEventLoop`: all 15 `sock` tests failed in cleanup without the override and passed with it.
+
 ### Groups that leave the loop to their subclasses
 
 `SubprocessMixin` in `test_subprocess` has no `setUp`. Each of CPython's concrete classes adds one that creates a hard-coded loop, and [[src/asyncio_tests/_fixtures.py#LoopSetUp]] adds the same one with the `new_loop()` seam for the `subprocess` group.

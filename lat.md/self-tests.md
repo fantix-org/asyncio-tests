@@ -28,6 +28,10 @@ A group whose class hard-codes its loop in `setUp` runs on the factory's loop wh
 
 On an interpreter where `import ssl` fails, [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips a test before the rest of its `setUp` runs. Where the module exists it changes nothing.
 
+### Any loop can be closed
+
+[[src/asyncio_tests/_fixtures.py#CloseLoop]] closes a loop that is not a `BaseEventLoop` through public API only, shutting down its default executor first unless the loop is closed already. A stock loop is handed to CPython's own method instead.
+
 ### Proactor loops are checked their own way
 
 [[src/asyncio_tests/_fixtures.py#ProactorFdRegistrations]] checks a proactor loop's own registrations and fails when one is left. For any other loop it calls the check of the class below it.

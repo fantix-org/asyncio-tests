@@ -338,6 +338,48 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(ran, ['setUp', 'test'])
 
 
+    # @lat: [[self-tests#Mechanics#Any loop can be closed]]
+    def test_close_loop(self):
+        close_loop = _fixtures.CloseLoop.close_loop
+
+        class Loop:
+            """Not a BaseEventLoop, so it has no _default_executor."""
+
+            def __init__(self, closed):
+                self.closed = closed
+                self.calls = []
+
+            def is_closed(self):
+                return self.closed
+
+            def shutdown_default_executor(self):
+                return 'shutdown'
+
+            def run_until_complete(self, awaitable):
+                self.calls.append(('run_until_complete', awaitable))
+
+            def close(self):
+                self.calls.append('close')
+
+        loop = Loop(closed=False)
+        close_loop(loop)
+        self.assertEqual(
+            loop.calls, [('run_until_complete', 'shutdown'), 'close'])
+
+        loop = Loop(closed=True)
+        close_loop(loop)
+        self.assertEqual(loop.calls, ['close'])
+
+        # A stock loop is left to CPython's own method.
+        from test.test_asyncio import utils
+
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        with mock.patch.object(utils.TestCase, 'close_loop') as cpython:
+            close_loop(loop)
+        cpython.assert_called_once_with(loop)
+        self.assertFalse(loop.is_closed())
+
     # @lat: [[self-tests#Mechanics#Proactor loops are checked their own way]]
     def test_proactor_fd_registrations(self):
         calls = []

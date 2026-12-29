@@ -10,6 +10,25 @@ import functools
 from unittest import mock
 
 
+# @lat: [[adapter#Overrides#Closing a loop that is not a BaseEventLoop]]
+class CloseLoop:
+    """Replace ``utils.TestCase.close_loop()``, which only works for a
+    ``BaseEventLoop`` because it reads ``loop._default_executor``."""
+
+    @staticmethod
+    def close_loop(loop):
+        if isinstance(loop, asyncio.BaseEventLoop):
+            from test.test_asyncio import utils
+
+            utils.TestCase.close_loop(loop)
+            return
+        # The same with public API.  CPython's branch for a closed loop that
+        # still holds an executor has no public equivalent.
+        if not loop.is_closed():
+            loop.run_until_complete(loop.shutdown_default_executor())
+        loop.close()
+
+
 # @lat: [[adapter#Overrides#Groups that leave the loop to their subclasses]]
 class LoopSetUp:
     """Create the loop, for a shared class that leaves it to its subclasses.

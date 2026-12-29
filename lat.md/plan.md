@@ -112,10 +112,7 @@ One function takes a loop factory and returns test classes for the running inter
 
 What the package knows per Python version is implemented for groups, overrides and capabilities, and described in [[versions]].
 
-Still to come:
-
-- An override for `close_loop`, which fails on every loop that is not a `BaseEventLoop` on every released version.
-- The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
+Still to come: the tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
 
 ### Implementation-detail tests
 

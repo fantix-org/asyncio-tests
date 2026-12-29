@@ -33,26 +33,33 @@ _TESTCASE = 'unittest:TestCase'
 _ASYNCIO_TESTCASE = 'test.test_asyncio.utils:TestCase'
 # The class that creates and closes the loop of the test_events mixins.
 _EVENTS_MIXIN = 'test.test_asyncio.test_events:EventLoopTestsMixin'
+# Goes with every group that has _ASYNCIO_TESTCASE among its bases.
+_CLOSE_LOOP = 'asyncio_tests._fixtures:CloseLoop'
 
 # group name -> Group.  Group names are the stable identifiers; the classes
 # and modules behind them are free to change between Python versions.
 # @lat: [[adapter#Groups]]
 GROUPS = {
-    'events': Group(_EVENTS_MIXIN, (_ASYNCIO_TESTCASE,)),
+    'events': Group(_EVENTS_MIXIN, (_ASYNCIO_TESTCASE,),
+                    overrides=(_CLOSE_LOOP,)),
     # Like subprocess_protocol below, the mixin is only ever combined with
     # EventLoopTestsMixin.
     'reader_writer': Group(
         'test.test_asyncio.test_events:ReaderWriterTestsMixin',
         (_EVENTS_MIXIN, _ASYNCIO_TESTCASE),
-        overrides=('asyncio_tests._fixtures:ProactorFdRegistrations',),
+        overrides=('asyncio_tests._fixtures:ProactorFdRegistrations',
+                   _CLOSE_LOOP),
         since=(3, 16)),
     'subprocess_protocol': Group(
         'test.test_asyncio.test_events:SubprocessTestsMixin',
-        (_EVENTS_MIXIN, _ASYNCIO_TESTCASE)),
+        (_EVENTS_MIXIN, _ASYNCIO_TESTCASE),
+        overrides=(_CLOSE_LOOP,)),
     'sock': Group('test.test_asyncio.test_sock_lowlevel:BaseSockTestsMixin',
-                  (_ASYNCIO_TESTCASE,)),
+                  (_ASYNCIO_TESTCASE,),
+                  overrides=(_CLOSE_LOOP,)),
     'sendfile': Group('test.test_asyncio.test_sendfile:SendfileTestsBase',
-                      (_ASYNCIO_TESTCASE,)),
+                      (_ASYNCIO_TESTCASE,),
+                      overrides=(_CLOSE_LOOP,)),
     'buffered_proto': Group(
         'test.test_asyncio.test_buffered_proto:BaseTestBufferedProtocol',
         (_TESTCASE,)),
@@ -61,8 +68,9 @@ GROUPS = {
     'start_tls': Group('test.test_asyncio.test_sslproto:BaseStartTLS',
                        (_TESTCASE,),
                        overrides=('asyncio_tests._fixtures:NeedsSsl',)),
+    # TestSSL is itself a subclass of _ASYNCIO_TESTCASE.
     'ssl': Group('test.test_asyncio.test_ssl:TestSSL',
-                 overrides=('asyncio_tests._fixtures:SslSetUp',)),
+                 overrides=('asyncio_tests._fixtures:SslSetUp', _CLOSE_LOOP)),
     'server_context': Group(
         'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
         (_TESTCASE,)),
@@ -74,7 +82,8 @@ GROUPS = {
         'test.test_asyncio.test_subprocess:SubprocessMixin',
         (_ASYNCIO_TESTCASE,),
         overrides=('asyncio_tests._fixtures:AsyncioRunFactory',
-                   'asyncio_tests._fixtures:LoopSetUp')),
+                   'asyncio_tests._fixtures:LoopSetUp',
+                   _CLOSE_LOOP)),
     # Based on IsolatedAsyncioTestCase, so it needs no separate base.
     'locks': Group('test.test_asyncio.test_locks:LockTests'),
 }

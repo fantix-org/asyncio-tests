@@ -160,7 +160,7 @@ One function takes a loop factory and returns test classes for the running inter
 The package's main content is data: for each supported Python version, what exists and what needs working around.
 
 - Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this, the same on every version.
-- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.14 and 3.15, which need the same ones.
+- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.13 to 3.15, which need the same ones.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
 - The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
 
@@ -286,11 +286,12 @@ Extend support one older Python version at a time, down to 3.11. The owner set t
 
 For each version, record which groups and classes exist, which seams they use, and what needs overriding. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
-**Python 3.14** is done: the version is in the CI matrix and the self-tests are green on Linux, macOS and Windows. It differs from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
+**Python 3.14 and 3.13** are done: both are in the CI matrix and the self-tests are green on Linux, macOS and Windows. They differ from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
+
+Python 3.13 needed no change in the package. Five groups have fewer tests there, see [[adapter#Groups]], and the self-tests had to stop using `assertIsSubclass`, which unittest has from 3.14.
 
 What a first look at the older versions showed, all on macOS with Homebrew's interpreters and none of it built on yet:
 
-- **3.13.18.** The ten groups other than `server_context` passed as they are, 206 tests. The self-tests use `assertIsSubclass`, which unittest has from 3.14. CPython's `test_server_context.py`, with and without the change the copy carries, was run there by hand with the same result as on 3.14.
 - **3.12.16 and 3.11.18.** The ten groups resolve, with 191 and 184 tests. Nothing ran: the self-tests' stand-in is a subclass of `asyncio.EventLoop`, which these versions lack, as they lack `IsolatedAsyncioTestCase.loop_factory`. Loop policies still exist before 3.16.
 - **3.11.18.** `asyncio.run()` has no `loop_factory` parameter, which the copy and the override for `asyncio.run` use. `asyncio.Runner` has it. With `run_coro()` replaced by one that uses `Runner`, Python 3.15's `test_server_context.py` ran on 3.11 with the same result as on 3.14.
 

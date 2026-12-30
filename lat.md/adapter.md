@@ -22,9 +22,9 @@ A group is a named set of tests backed by one class in `test.test_asyncio`. The 
 
 Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` and CPython only ever combines it with `EventLoopTestsMixin`, so the `subprocess_protocol` group takes the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
 
-Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12).
+Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12). On 3.13.18 they hold 218, because five groups have fewer tests there: `events` (68), `sendfile` (22), `start_tls` (11), `ssl` (23) and `subprocess` (39).
 
-Python 3.14 and 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
+Python 3.13, 3.14 and 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
 
 ## Backports
 
@@ -36,11 +36,11 @@ The copies live in [[src/asyncio_tests/_backports]]. Each is CPython's file unde
 
 ### The server_context copy
 
-[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.14, where the module does not exist.
+[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.13 and 3.14, where the module does not exist.
 
 CPython added the module in 3.15 together with a fix to its loops (gh-140947): protocol callbacks that follow `transport.resume_reading()` ran in the context of the task that called it. The maintainers kept the fix out of 3.14 and 3.13 as too large a behaviour change.
 
-- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loop of 3.14.
+- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loops of 3.13 and 3.14.
 - `test_gh140947` is the regression test for the fix. Without SSL it fails on the stock selector loop before 3.15. A third-party loop can pass it on those versions, because the bug is in the stock loops and not in the rest of asyncio. A third-party loop that fails it on Python 3.14 behaves like the stock loop of 3.14 and unlike the stock loop of 3.15.
 - The copy calls `asyncio.run(loop_factory=...)`, which Python 3.11 does not have.
 

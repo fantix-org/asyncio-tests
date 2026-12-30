@@ -156,7 +156,7 @@ class MechanicsTests(unittest.TestCase):
             sorted('My' + name for name in SYNTHETIC_CLASSES.values()))
         for cls_name, cls in cases.items():
             with self.subTest(cls=cls_name):
-                self.assertIsSubclass(cls, unittest.TestCase)
+                self.assertTrue(issubclass(cls, unittest.TestCase))
                 self.assertEqual(cls.__name__, cls_name)
                 self.assertEqual(cls.__qualname__, cls_name)
                 self.assertEqual(cls.__module__, __name__)

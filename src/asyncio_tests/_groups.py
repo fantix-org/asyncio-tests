@@ -41,6 +41,7 @@ _SERVER_CONTEXT = {
                 ':ServerContextvarsTestCase',
 }
 _IS_READING = 'asyncio_tests._fixtures:ServerContextIsReading'
+_ASYNCIO_RUN = 'asyncio_tests._fixtures:AsyncioRunFactory'
 
 # group name -> Group.  Group names are the stable identifiers; the classes
 # and modules behind them are free to change between Python versions.
@@ -70,14 +71,18 @@ GROUPS = {
     # TestSSL is itself a subclass of _ASYNCIO_TESTCASE.
     'ssl': Group('test.test_asyncio.test_ssl:TestSSL',
                  overrides=('asyncio_tests._fixtures:SslSetUp', _CLOSE_LOOP)),
-    'server_context': Group(**_SERVER_CONTEXT, overrides=(_IS_READING,)),
+    # The class calls asyncio.run() with a loop factory, which Python 3.11
+    # does not take.
+    'server_context': Group(
+        **_SERVER_CONTEXT, overrides=(_ASYNCIO_RUN, _IS_READING)),
     'server_context_ssl': Group(
         **_SERVER_CONTEXT,
-        overrides=('asyncio_tests._fixtures:ServerSslContexts', _IS_READING)),
+        overrides=('asyncio_tests._fixtures:ServerSslContexts',
+                   _ASYNCIO_RUN, _IS_READING)),
     'subprocess': Group(
         'test.test_asyncio.test_subprocess:SubprocessMixin',
         (_ASYNCIO_TESTCASE,),
-        overrides=('asyncio_tests._fixtures:AsyncioRunFactory',
+        overrides=(_ASYNCIO_RUN,
                    'asyncio_tests._fixtures:LoopSetUp',
                    _CLOSE_LOOP)),
     # Based on IsolatedAsyncioTestCase, so it needs no separate base.

@@ -1,14 +1,8 @@
 # SPDX-License-Identifier: PSF-2.0
 #
 # Copied from CPython: Lib/test/test_asyncio/test_server_context.py at commit
-# 9cea54b851b3de3fdc6ab1204ee12cfcdea8e7d2 (main, 2026-12-30).
-#
-# Changed from that commit: test_gh140947 waits for the transport to pause
-# with the public transport.is_reading(), instead of reading the private
-# attributes of the stock transports.  The change is proposed to CPython in
-# https://github.com/python/cpython/pull/165077 and not merged there yet.
-# When CPython has merged it, replace this file with an unmodified copy of
-# CPython's file.
+# df5b8df6b12c2c76754ffbcd41c6d16bd82b048c (main, 2026-12-30).  Nothing was
+# changed.
 #
 # Everything below this header is CPython's file.
 

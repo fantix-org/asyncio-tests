@@ -334,6 +334,44 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(ran, ['setUp', 'test'])
 
 
+    # @lat: [[self-tests#Mechanics#asyncio.run takes the loop factory on every version]]
+    def test_asyncio_run_factory(self):
+        made = []
+        ran_on = []
+
+        def factory():
+            loop = asyncio.new_event_loop()
+            made.append(loop)
+            return loop
+
+        async def main():
+            ran_on.append(asyncio.get_running_loop())
+            return 'result'
+
+        class Tests(_fixtures.AsyncioRunFactory, unittest.TestCase):
+            loop_factory = staticmethod(factory)
+
+            def test(self):
+                # The way a subprocess test calls it, and the way the
+                # server_context tests do.
+                self.assertEqual(asyncio.run(main()), 'result')
+                self.assertEqual(
+                    asyncio.run(main(), loop_factory=self.loop_factory),
+                    'result')
+
+        original = asyncio.run
+        result = run(Tests)
+        self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
+        self.assertEqual(len(made), 2)
+        self.assertEqual(ran_on, made)
+        self.assertIs(asyncio.run, original)
+
+        # What stands in for asyncio.run() on Python 3.11.
+        del made[:], ran_on[:]
+        self.assertEqual(_fixtures._run(main(), loop_factory=factory), 'result')
+        self.assertEqual(len(made), 1)
+        self.assertEqual(ran_on, made)
+
     # @lat: [[self-tests#Mechanics#Any loop can be closed]]
     def test_close_loop(self):
         close_loop = _fixtures.CloseLoop.close_loop

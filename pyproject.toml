@@ -3,6 +3,7 @@ name = "asyncio-tests"
 version = "0.1.0.dev0"
 description = "Run CPython's own asyncio tests against any event loop implementation"
 readme = "README.md"
+requires-python = ">=3.11"
 # PSF-2.0 covers the tests copied from CPython, see LICENSE-PSF.
 license = "Apache-2.0 AND PSF-2.0"
 license-files = ["LICENSE", "LICENSE-PSF"]

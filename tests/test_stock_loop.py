@@ -11,7 +11,6 @@ from unittest import mock
 
 from asyncio_tests import _capabilities, _fixtures, _groups, make_test_cases
 
-
 # What asyncio.EventLoop is, on Python 3.12 as well, which does not have that
 # name yet.
 _EventLoop = (asyncio.ProactorEventLoop if sys.platform == 'win32'

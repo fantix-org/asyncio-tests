@@ -32,6 +32,10 @@ A group whose class hard-codes its loop in `setUp` runs on the factory's loop wh
 
 A group that has a [[adapter#Backports|copy]] gets its tests from the copy when the module of its class does not exist, and from the interpreter's class when it does. A missing parent package, or a class missing from a module that exists, is raised with or without a copy.
 
+### asyncio.run takes the loop factory on every version
+
+With [[src/asyncio_tests/_fixtures.py#AsyncioRunFactory]], `asyncio.run()` runs on the factory's loop during a test, called with or without a loop factory, and is the original function again afterwards. The replacement for Python 3.11 is also called directly, so every version tests it.
+
 ### Tests are skipped without the ssl module
 
 On an interpreter where `import ssl` fails, [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips a test before the rest of its `setUp` runs. Where the module exists it changes nothing.

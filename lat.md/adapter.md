@@ -26,17 +26,17 @@ Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `e
 
 Older versions of CPython have fewer tests in six of the groups:
 
-| Group | 3.12.16 | 3.13.18 | 3.14.11 and 3.15.3 |
-|---|---|---|---|
-| `events` | 61 | 68 | 73 |
-| `sock` | 14 | 15 | 15 |
-| `sendfile` | 20 | 22 | 23 |
-| `start_tls` | 11 | 11 | 15 |
-| `ssl` | 23 | 23 | 24 |
-| `subprocess` | 34 | 39 | 40 |
-| All twelve groups | 203 | 218 | 230 |
+| Group | 3.11.18 | 3.12.16 | 3.13.18 | 3.14.11 and 3.15.3 |
+|---|---|---|---|---|
+| `events` | 60 | 61 | 68 | 73 |
+| `sock` | 14 | 14 | 15 | 15 |
+| `sendfile` | 20 | 20 | 22 | 23 |
+| `start_tls` | 11 | 11 | 11 | 15 |
+| `ssl` | 22 | 23 | 23 | 24 |
+| `subprocess` | 29 | 34 | 39 | 40 |
+| All twelve groups | 196 | 203 | 218 | 230 |
 
-Python 3.12 to 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
+Python 3.11 to 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
 
 ## Backports
 
@@ -48,15 +48,15 @@ The copies live in [[src/asyncio_tests/_backports]]. Each is CPython's file unde
 
 ### The server_context copy
 
-[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.12 to 3.14, where the module does not exist.
+[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.11 to 3.14, where the module does not exist.
 
 CPython added the module in 3.15 together with a fix to its loops (gh-140947): protocol callbacks that follow `transport.resume_reading()` ran in the context of the task that called it. The maintainers kept the fix out of 3.14 and 3.13 as too large a behaviour change.
 
-- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loops of 3.12 to 3.14.
+- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loops of 3.11 to 3.14.
 - `test_gh140947` is the regression test for the fix. Without SSL it fails on the stock selector loop before 3.15. A third-party loop can pass it on those versions, because the bug is in the stock loops and not in the rest of asyncio. A third-party loop that fails it on Python 3.14 behaves like the stock loop of 3.14 and unlike the stock loop of 3.15.
-- The copy calls `asyncio.run(loop_factory=...)`, which Python 3.11 does not have.
+- The copy calls `asyncio.run()` with a loop factory, which `asyncio.run()` does not take on Python 3.11. Both groups therefore use the fixture of [[adapter#Overrides#Tests that call asyncio.run]].
 
-The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython in [pull request 165077](https://github.com/python/cpython/pull/165077) and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-29. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
+The copy is unchanged from CPython `main` at commit `df5b8df6b12`. That is the commit of [pull request 165077](https://github.com/python/cpython/pull/165077), which made `test_gh140947` wait with the public `transport.is_reading()` instead of reading private transport attributes.
 
 ## Loop seams
 
@@ -70,7 +70,7 @@ Before Python 3.13 `IsolatedAsyncioTestCase` ignores a `loop_factory` attribute:
 
 On such an interpreter, a generated class based on `IsolatedAsyncioTestCase` gets [[src/asyncio_tests/_cases.py#_setup_asyncio_runner]] as its `_setupAsyncioRunner()`. It is that method as Python 3.13 has it, which passes `loop_factory` to the runner.
 
-- The condition is whether `IsolatedAsyncioTestCase` has a `loop_factory` attribute, not a version number. It is the only place where the package behaves differently depending on the interpreter.
+- The condition is whether `IsolatedAsyncioTestCase` has a `loop_factory` attribute, not a version number. Apart from [[adapter#Backports]], the package looks at the interpreter in two places: here and in [[adapter#Overrides#Tests that call asyncio.run]].
 - `_setupAsyncioRunner()` is private to unittest. Only Python 3.11 and 3.12 lack the attribute, the method is the same in both, and both only receive security fixes.
 - It works the same under unittest and pytest, checked with pytest 9.2.0 on Python 3.12.16.
 
@@ -108,6 +108,10 @@ Three `subprocess` tests on Python 3.15 run their body with `asyncio.run(main())
 
 [[src/asyncio_tests/_fixtures.py#AsyncioRunFactory]] replaces `asyncio.run` with a version whose `loop_factory` defaults to the caller's, from `setUp` until the cleanups, for every test of the group. It does not name the three tests, so it also covers such a test added in another Python version.
 
+On Python 3.11 `asyncio.run()` has no `loop_factory` parameter. There the fixture uses [[src/asyncio_tests/_fixtures.py#_run]] in its place, which does what `asyncio.run()` does from 3.12 on. It is built on `asyncio.Runner`, which takes a loop factory on 3.11 as well. The condition is whether `asyncio.run()` has the parameter, not a version number.
+
+The two `server_context` groups use the fixture too. Their class runs every test through `asyncio.run(coro, loop_factory=self.loop_factory)`, which raises `TypeError` on Python 3.11 without it.
+
 ### Skips of the concrete classes
 
 CPython skips its concrete start-TLS classes with a decorator when the interpreter has no `ssl` module. A class built from `BaseStartTLS` does not inherit that, so [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips the tests of `start_tls` in `setUp`.
@@ -117,6 +121,8 @@ The `ssl` group needs no such override: `TestSSL` carries the decorator itself, 
 ### A test that reads private transport attributes
 
 `test_gh140947` as shipped in Python 3.15 waits for the transport to pause by reading `transport._paused`, or `transport._ssl_protocol._app_reading_paused` over SSL. A transport that is not a stock one has neither.
+
+CPython `main` no longer does this, but Python 3.15.3 still does.
 
 [[src/asyncio_tests/_fixtures.py#ServerContextIsReading]] replaces the test in both `server_context` groups with the version of [[adapter#Backports#The server_context copy]], which asks the public `transport.is_reading()`. The three stock transports answer that from the same private attributes, so nothing changes for them.
 

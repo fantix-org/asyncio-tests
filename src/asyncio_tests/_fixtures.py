@@ -7,6 +7,7 @@ on the loop seams that every generated class has, and import
 """
 import asyncio
 import functools
+import inspect
 from unittest import mock
 
 
@@ -57,16 +58,28 @@ class SslSetUp:
         self.addCleanup(self.loop.close)
 
 
+def _run(main, *, debug=None, loop_factory=None):
+    # What asyncio.run() does from Python 3.12 on.  Its check for a running
+    # loop is left to Runner.run(), which makes the same one.
+    with asyncio.Runner(debug=debug, loop_factory=loop_factory) as runner:
+        return runner.run(main)
+
+
 # @lat: [[adapter#Overrides#Tests that call asyncio.run]]
 class AsyncioRunFactory:
     """Make a bare ``asyncio.run(coro)`` in a test use the loop factory.
 
     Without a loop factory ``asyncio.run()`` creates a stock loop, so the
-    test would not run on the loop under test at all.
+    test would not run on the loop under test at all.  Python 3.11 has no
+    ``loop_factory`` parameter, so there ``asyncio.run()`` is replaced by
+    one that has it.
     """
 
     def setUp(self):
-        run = functools.partial(asyncio.run, loop_factory=self.loop_factory)
+        run = asyncio.run
+        if 'loop_factory' not in inspect.signature(run).parameters:
+            run = _run
+        run = functools.partial(run, loop_factory=self.loop_factory)
         patcher = mock.patch.object(asyncio, 'run', run)
         patcher.start()
         self.addCleanup(patcher.stop)

@@ -9,7 +9,7 @@ A pure-Python distribution with no runtime dependencies, published as `asyncio-t
 [[pyproject.toml]] builds it with hatchling from a `src/` layout. The layout keeps the working tree off `sys.path`, so the self-tests only pass against an installed copy, which is also how consumers will use the package.
 
 - The sdist lists its contents explicitly. Hatchling reads only the top-level `.gitignore`, so its default selection ships `lat.md/` together with that directory's git-ignored local configuration and search cache.
-- `requires-python` is not declared, because the supported Python range is still an [[plan#Open decisions|open decision]]. As a side effect hatchling tags the wheel `py2.py3-none-any`.
+- `requires-python` is `>=3.11`, the oldest version in the [[project#Continuous integration|CI matrix]]. There is no upper bound, although no newer version than 3.15 is verified.
 
 ## Licence
 

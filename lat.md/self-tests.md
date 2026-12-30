@@ -24,6 +24,10 @@ A group built on a class without a `setUp` of its own, with a second class below
 
 A group whose class hard-codes its loop in `setUp` runs on the factory's loop when it lists an override that replaces that `setUp`.
 
+### A backport stands in for a missing module
+
+A group that has a [[adapter#Backports|copy]] gets its tests from the copy when the module of its class does not exist, and from the interpreter's class when it does. A missing parent package, or a class missing from a module that exists, is raised with or without a copy.
+
 ### Tests are skipped without the ssl module
 
 On an interpreter where `import ssl` fails, [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips a test before the rest of its `setUp` runs. Where the module exists it changes nothing.
@@ -90,11 +94,13 @@ A fresh interpreter that imports `asyncio_tests` has not imported `test.test_asy
 
 ## Real groups
 
-The registered groups are run against CPython's real test classes with a trivial subclass of the stock loop, where every test must pass.
+The registered groups are run against CPython's real test classes with a trivial subclass of the stock loop, where every test must pass unless CPython itself says the stock loop of that version cannot.
 
 ### Stock loop passes every group
 
 Every test of every registered group passes on a trivial subclass of `asyncio.EventLoop`. A failure here is a bug in this package, never in a loop.
+
+One test is expected to fail: before Python 3.15 the stock selector loop has the bug that the backported `test_gh140947` tests for, see [[adapter#Backports#The server_context copy]]. [[tests/test_stock_loop.py#EXPECTED_FAILURES]] lists it as an expected failure, so the run fails if the test ever passes there. Windows is left out because the CPython issue reports the proactor loop as unaffected; that was not tried here.
 
 On Windows the stock loop is the proactor loop, so [[tests/test_stock_loop.py#UNSUPPORTED]] declares `add_reader` as an [[adapter#Unsupported capabilities|unsupported capability]] there, the way a third-party loop would. That makes the stock loop on Windows the check that the capability's test list is complete.
 
@@ -105,6 +111,10 @@ While a test of a registered group runs, at least one event loop is created, and
 A group whose tests create a stock loop of their own passes on the stock loop whatever the factory returns, so passing alone would not show that the group tests the caller's loop. [[tests/test_stock_loop.py#OnlyFactoryLoops]] is mixed into every generated class and records the type of each loop created during a test, by wrapping `asyncio.BaseEventLoop.__init__` for the duration of that test.
 
 A test that is skipped before its `setUp` finished is not checked.
+
+### The replaced test is the package's
+
+In both `server_context` groups `test_gh140947` is the method of [[src/asyncio_tests/_fixtures.py#ServerContextIsReading]], whether the rest of the class comes from the interpreter or from the copy. On a stock loop both versions pass, so passing alone would not show which one ran.
 
 ### Every capability test exists
 

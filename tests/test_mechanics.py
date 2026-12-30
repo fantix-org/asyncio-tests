@@ -115,6 +115,39 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(len(self.loops_made), 1)
         self.assertEqual(synthetic.loops_used, self.loops_made)
 
+    # @lat: [[self-tests#Mechanics#A backport stands in for a missing module]]
+    def test_backport(self):
+        native = f'{synthetic.__name__}:NewLoopMixin'
+        missing = f'{synthetic.__name__}_missing:NewLoopMixin'
+        other = f'{synthetic.__name__}:BorrowingMixin'
+        bases = ('unittest:TestCase',)
+
+        def test_names(group):
+            with mock.patch.dict(_groups.GROUPS, {'group': group}, clear=True):
+                [cls] = make_test_cases(self.loop_factory).values()
+            return unittest.defaultTestLoader.getTestCaseNames(cls)
+
+        # The copy is used where the module of the tests is missing.
+        self.assertEqual(
+            test_names(_groups.Group(missing, bases, backport=native)),
+            ['test_fail', 'test_pass'])
+        # The interpreter's own class wins where it exists.
+        self.assertEqual(
+            test_names(_groups.Group(native, bases, backport=other)),
+            ['test_fail', 'test_pass'])
+        # Without a copy the missing module is the caller's to see.
+        with self.assertRaises(ModuleNotFoundError):
+            test_names(_groups.Group(missing, bases))
+        # A copy does not hide a missing parent package, nor a class that
+        # is gone from a module that exists.
+        with self.assertRaises(ModuleNotFoundError):
+            test_names(_groups.Group(
+                'no_such_package.synthetic:NewLoopMixin', bases,
+                backport=native))
+        with self.assertRaises(AttributeError):
+            test_names(_groups.Group(
+                f'{synthetic.__name__}:NoSuchClass', bases, backport=native))
+
     # @lat: [[self-tests#Mechanics#Classes are named and placed for the caller]]
     def test_generated_classes(self):
         cases = make_test_cases(self.loop_factory, prefix='My')

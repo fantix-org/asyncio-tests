@@ -22,6 +22,8 @@ class Group(typing.NamedTuple):
     # Fixtures of this package that correct the classes above, see
     # ``_fixtures``.
     overrides: tuple = ()
+    # This package's copy of *tests*, for interpreters without its module.
+    backport: str | None = None
 
 
 _TESTCASE = 'unittest:TestCase'
@@ -31,6 +33,14 @@ _ASYNCIO_TESTCASE = 'test.test_asyncio.utils:TestCase'
 _EVENTS_MIXIN = 'test.test_asyncio.test_events:EventLoopTestsMixin'
 # Goes with every group that has _ASYNCIO_TESTCASE among its bases.
 _CLOSE_LOOP = 'asyncio_tests._fixtures:CloseLoop'
+# Added in Python 3.15, so older interpreters get the copy.
+_SERVER_CONTEXT = {
+    'tests': 'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
+    'bases': (_TESTCASE,),
+    'backport': 'asyncio_tests._backports.server_context'
+                ':ServerContextvarsTestCase',
+}
+_IS_READING = 'asyncio_tests._fixtures:ServerContextIsReading'
 
 # group name -> Group.  Group names are the stable identifiers; the classes
 # and modules behind them are free to change between Python versions.
@@ -60,13 +70,10 @@ GROUPS = {
     # TestSSL is itself a subclass of _ASYNCIO_TESTCASE.
     'ssl': Group('test.test_asyncio.test_ssl:TestSSL',
                  overrides=('asyncio_tests._fixtures:SslSetUp', _CLOSE_LOOP)),
-    'server_context': Group(
-        'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
-        (_TESTCASE,)),
+    'server_context': Group(**_SERVER_CONTEXT, overrides=(_IS_READING,)),
     'server_context_ssl': Group(
-        'test.test_asyncio.test_server_context:ServerContextvarsTestCase',
-        (_TESTCASE,),
-        overrides=('asyncio_tests._fixtures:ServerSslContexts',)),
+        **_SERVER_CONTEXT,
+        overrides=('asyncio_tests._fixtures:ServerSslContexts', _IS_READING)),
     'subprocess': Group(
         'test.test_asyncio.test_subprocess:SubprocessMixin',
         (_ASYNCIO_TESTCASE,),
@@ -85,3 +92,20 @@ def resolve(ref):
     for name in qualname.split('.'):
         obj = getattr(obj, name)
     return obj
+
+
+# @lat: [[adapter#Backports]]
+def resolve_tests(group):
+    """Return the class whose tests make up *group*.
+
+    The interpreter's own class wins.  The backport stands in only when the
+    interpreter does not have the module of that class at all.
+    """
+    try:
+        return resolve(group.tests)
+    except ModuleNotFoundError as exc:
+        # Anything else that is missing, such as the whole ``test`` package,
+        # is not what the copy is for.
+        if group.backport is None or exc.name != group.tests.partition(':')[0]:
+            raise
+    return resolve(group.backport)

@@ -25,7 +25,7 @@ jobs:
         os: [ubuntu-latest, blacksmith-6vcpu-macos-latest, windows-latest]
         # Only versions the package has been verified on.  Interpreters from
         # setup-python ship the `test` package, which this project needs.
-        python: ['3.15']
+        python: ['3.14', '3.15']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

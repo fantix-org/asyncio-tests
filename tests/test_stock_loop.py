@@ -9,7 +9,7 @@ import sys
 import unittest
 from unittest import mock
 
-from asyncio_tests import _capabilities, _groups, make_test_cases
+from asyncio_tests import _capabilities, _fixtures, _groups, make_test_cases
 
 
 class StockLoop(asyncio.EventLoop):
@@ -19,6 +19,14 @@ class StockLoop(asyncio.EventLoop):
 # On Windows the stock loop is the proactor loop, which has no add_reader()
 # and add_writer().
 UNSUPPORTED = ['add_reader'] if sys.platform == 'win32' else []
+
+# Before Python 3.15 the stock selector loop runs the protocol callbacks that
+# follow resume_reading() in the context of the task that called it.  CPython
+# fixed that in 3.15 only (gh-140947), and older interpreters get the test
+# for it as a backport.  The issue says the proactor loop was not affected.
+EXPECTED_FAILURES = (
+    ['server_context.test_gh140947']
+    if sys.version_info < (3, 15) and sys.platform != 'win32' else [])
 
 
 # @lat: [[self-tests#Real groups#Every test runs on the factory's loops]]
@@ -57,7 +65,8 @@ def only_factory_loops(cases):
 # Any failure in these classes is a bug in this package.
 # @lat: [[self-tests#Real groups#Stock loop passes every group]]
 globals().update(only_factory_loops(make_test_cases(
-    StockLoop, prefix='Stock', unsupported=UNSUPPORTED)))
+    StockLoop, prefix='Stock', unsupported=UNSUPPORTED,
+    expected_failures=EXPECTED_FAILURES)))
 
 
 def group_tests(group):
@@ -84,6 +93,17 @@ class GroupTests(unittest.TestCase):
                     group, _, name = test_id.partition('.')
                     self.assertIn(group, _groups.GROUPS)
                     self.assertIn(name, group_tests(group))
+
+    # @lat: [[self-tests#Real groups#The replaced test is the package's]]
+    def test_replaced_test(self):
+        for group in 'server_context', 'server_context_ssl':
+            with self.subTest(group=group):
+                [cls] = make_test_cases(
+                    StockLoop,
+                    skip_groups=_groups.GROUPS.keys() - {group}).values()
+                self.assertIs(
+                    cls.test_gh140947,
+                    _fixtures.ServerContextIsReading.test_gh140947)
 
 
 if __name__ == '__main__':

@@ -49,8 +49,8 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
     """Return ``{class_name: TestCase subclass}`` for *loop_factory*.
 
     The classes run the loop-independent asyncio tests that ship with the
-    running interpreter, on loops created by calling *loop_factory* without
-    arguments.  Add them to a test module's namespace to have them collected::
+    running interpreter, and this package's copies of those it lacks, on
+    loops created by calling *loop_factory* without arguments.  Add them to a test module's namespace to have them collected::
 
         globals().update(make_test_cases(MyLoop, prefix='My'))
 
@@ -82,7 +82,7 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
     for group, spec in _groups.GROUPS.items():
         if group in skip_groups:
             continue
-        tests = _groups.resolve(spec.tests)
+        tests = _groups.resolve_tests(spec)
         bases = (*map(_groups.resolve, spec.overrides), tests,
                  *map(_groups.resolve, spec.bases))
         # @lat: [[adapter#Loop seams]]

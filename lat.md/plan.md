@@ -12,7 +12,7 @@ Rules for any agent picking this project up. Read this section before doing anyt
 - After finishing a step: mark it done in its own section, record what turned out differently from the plan, and correct any later step that the new knowledge invalidates.
 - Design knowledge that will outlive the plan goes into a permanent `lat.md/` file as soon as the code that implements it exists, and the plan then links to it instead of repeating it. The plan must shrink as the project grows.
 - Statements in [[plan#Background]] were true for one CPython version on one date. Re-verify against the interpreter you are actually running before building on them, and fix the plan when they have drifted.
-- Never copy a test into this repository that is not already merged in CPython `main`, and never edit a copied test to make it pass. See [[plan#Design#Backports]].
+- Never copy a test into this repository that is not already merged in CPython `main`, and never edit a copied test to make it pass. See [[plan#Design#Backports]]. The owner made one exception, recorded in [[adapter#Backports#The server_context copy]]; do not add another without asking.
 - Commit and push only when the owner asks. Do not publish to PyPI, or open issues and pull requests anywhere; those are the owner's actions.
 - Items in [[plan#Open decisions]] belong to the owner. Do not settle them by picking a default; a step blocked by one stops there and reports.
 
@@ -49,7 +49,7 @@ The shared test classes already have a seam for supplying the loop, but it is sp
 | `def new_loop(self)` | `functional.py` (`FunctionalTestCaseMixin`), `test_buffered_proto`, `test_server`, `test_sslproto`, `test_ssl` |
 | `loop_factory` class attribute | `test_server_context`, and everything based on `unittest.IsolatedAsyncioTestCase` |
 
-Event loop policies were removed in 3.16, so a loop factory is the only way to plug in a loop there. `asyncio.EventLoop` and `IsolatedAsyncioTestCase.loop_factory` do not exist on 3.11 and do exist on 3.14 (checked locally on 3.11.18 and 3.14.11); 3.12 and 3.13 have not been checked.
+Event loop policies were removed in 3.16, so a loop factory is the only way to plug in a loop there. `asyncio.EventLoop` and `IsolatedAsyncioTestCase.loop_factory` exist from 3.13 on and not on 3.11 and 3.12 (checked locally on 3.11.18, 3.12.16, 3.13.18 and 3.14.11).
 
 ### Test groups
 
@@ -101,7 +101,7 @@ Places where shared tests assume a stock loop. The list comes from a regex scan 
 - **Transport type assertions.** Five `assertIsInstance(tr, asyncio.Transport)` in `test_events.py` and one in `test_sock_lowlevel.py`. Whether a transport must subclass `asyncio.Transport` is not documented.
 - **`test_sendfile.py`.** Five tests use `loop._sendfile_native`, `base_events`, or private transport attributes.
 - **`test_subprocess.py`.** Five tests use `proc._stdout_buf`, `_transport`, `_wait`, or patch internal targets.
-- **Others.** Three tests in `test_ssl.py`, one in `test_sslproto.py`, `test_start_server_1` in `test_server.py`, `test_gh140947` in `test_server_context.py`, and seven in `test_streams.py`.
+- **Others.** Three tests in `test_ssl.py`, one in `test_sslproto.py`, `test_start_server_1` in `test_server.py`, and seven in `test_streams.py`. `test_gh140947` in `test_server_context.py` was one and is solved, see [[adapter#Overrides#A test that reads private transport attributes]].
 
 `test/test_asyncio/__init__.py` raises `unittest.SkipTest` at import time on platforms without working sockets, so importing anything from the package can raise it.
 
@@ -159,12 +159,12 @@ One function takes a loop factory and returns test classes for the running inter
 
 The package's main content is data: for each supported Python version, what exists and what needs working around.
 
-- Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this for one version today.
-- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.15.
+- Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this, the same on every version.
+- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.14 and 3.15, which need the same ones.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
 - The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
 
-How any of this varies between Python versions is not designed, and nothing in the package depends on the running version. It is an [[plan#Open decisions|open decision]].
+Nothing in the package depends on the running version. The owner decided on 2026-12-30 that a group missing on an older version is filled by a [[adapter#Backports|backport]], so the set of groups does not vary. How the rest varies is not designed and is an [[plan#Open decisions|open decision]].
 
 As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
@@ -182,13 +182,14 @@ The technique was tried once by hand during step 3, on Python 3.15.3 on macOS, w
 
 Copies of tests that exist in newer CPython, offered on interpreters that lack them. CPython stays the only source of truth.
 
+A copy standing in for a whole missing module is implemented, see [[adapter#Backports]], and so is the licensing, see [[project#Licence]]. The rules that go beyond that:
+
 - **Upstream first.** Only tests already merged in CPython `main` are copied. They are copied verbatim, with the source commit recorded next to them.
 - **Native wins.** When the running interpreter has the test, the interpreter's version runs. A copy is active only on versions that lack it.
 - **Applicability.** A newer test may rely on newer high-level asyncio behaviour or on newer helpers in `test_asyncio`. Each copy states the versions it applies to, so that a failure on an old Python points at the loop and not at the standard library.
-- **Drift.** Scheduled CI compares every copy against CPython `main` and fails when upstream has changed it.
-- **Licence.** Copied tests stay PSF-2.0 while the package's own code is Apache-2.0, see [[project#Licence]]. The first copy brings the PSF-2.0 text in a `LICENSE-PSF` file that says which files it covers, and changes the declared expression to `Apache-2.0 AND PSF-2.0`. Each copied file carries `SPDX-License-Identifier: PSF-2.0` next to its source commit.
+- **Drift.** Scheduled CI compares every copy against CPython `main` and fails when upstream has changed it. Not implemented.
 
-Whether backports only add missing tests, or also replace an old version's coupled test with its cleaned-up successor, is an open decision.
+The owner allowed the first copy to break the first two rules for one test. Whether backports in general also replace an old version's coupled test with its cleaned-up successor is still an open decision.
 
 ### Self-tests
 
@@ -211,9 +212,9 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 
 | Decision | Blocks | Notes |
 |---|---|---|
-| Supported Python versions | [[plan#Steps#Step 4: Walk back through Python versions]] | uvloop declares `>=3.9`. Recommendation: start with the newest release and `main`, then add one older version per pass. The answer also becomes `requires-python`, which [[pyproject.toml]] leaves out until then. |
-| How the data varies between Python versions | [[plan#Steps#Step 4: Walk back through Python versions]], and support for 3.16 | Groups, overrides and capability entries all need it. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
-| Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. Recommendation: missing tests only at first. |
+| What `requires-python` says while walking back | Nothing yet | The range is settled, see [[plan#Steps#Step 4: Walk back through Python versions]], but [[pyproject.toml]] still declares nothing. Recommendation: declare the oldest verified version and lower it with each pass. |
+| How the data varies between Python versions | Support for 3.16, and any older version that needs it | Missing groups are settled: a backport fills them. Overrides and capability entries are not, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
+| Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. The owner allowed the second once, for `test_gh140947`, without making it the rule. Recommendation: missing tests only, case by case beyond that. |
 | Whether a group may hold part of a class | Part of [[plan#Steps#Step 9b: Tests outside the shared classes]] | Needed for 68 tests in three classes, see [[plan#Background#Tests outside the shared classes]]. A list of test names inside a class of the stock loop goes stale without notice. Recommendation: no; register whole classes and get the rest moved into shared classes in CPython. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
 
@@ -242,7 +243,7 @@ What turned out differently:
 
 Run the self-tests on GitHub Actions for every push, on three platforms. Done on 2026-12-28; the result is described in [[project#Continuous integration]].
 
-This was the first half of step 5. The owner moved it here so that every later step is checked on Linux, macOS and Windows as it lands, and settled the hosting decision: the owner's personal account. The matrix holds Python 3.15 alone and grows in [[plan#Steps#Step 4: Walk back through Python versions]].
+This was the first half of step 5. The owner moved it here so that every later step is checked on Linux, macOS and Windows as it lands, and settled the hosting decision: the owner's personal account. The matrix started with Python 3.15 alone and grows in [[plan#Steps#Step 4: Walk back through Python versions]].
 
 ### Step 2: Port the prototype
 
@@ -281,11 +282,19 @@ What turned out differently:
 
 ### Step 4: Walk back through Python versions
 
-Extend support one older Python version at a time. Blocked on the supported-versions decision.
+Extend support one older Python version at a time, down to 3.11. The owner set that range on 2026-12-30, starting at 3.14.
 
-For each version, record which groups and classes exist, which seams they use, and what needs overriding. Expect surprises: `IsolatedAsyncioTestCase.loop_factory` and `asyncio.EventLoop` are missing on 3.11, and loop policies still exist before 3.16.
+For each version, record which groups and classes exist, which seams they use, and what needs overriding. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
-Blocked as well on how the data varies between versions, see [[plan#Open decisions]]. Two things are known to depend on the version: the override for `asyncio.run` needs its `loop_factory` parameter, and the self-tests' stand-in is a subclass of `asyncio.EventLoop`. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
+**Python 3.14** passes locally: the self-tests are green on 3.14.11 on macOS, and the version is in the CI matrix, which has not run yet. It differs from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
+
+What a first look at the older versions showed, all on macOS with Homebrew's interpreters and none of it built on yet:
+
+- **3.13.18.** The ten groups other than `server_context` passed as they are, 206 tests. The self-tests use `assertIsSubclass`, which unittest has from 3.14. CPython's `test_server_context.py`, with and without the change the copy carries, was run there by hand with the same result as on 3.14.
+- **3.12.16 and 3.11.18.** The ten groups resolve, with 191 and 184 tests. Nothing ran: the self-tests' stand-in is a subclass of `asyncio.EventLoop`, which these versions lack, as they lack `IsolatedAsyncioTestCase.loop_factory`. Loop policies still exist before 3.16.
+- **3.11.18.** `asyncio.run()` has no `loop_factory` parameter, which the copy and the override for `asyncio.run` use. `asyncio.Runner` has it. With `run_coro()` replaced by one that uses `Runner`, Python 3.15's `test_server_context.py` ran on 3.11 with the same result as on 3.14.
+
+How overrides vary between versions is still an open decision, see [[plan#Open decisions]]. Stop and ask when a version needs an override that another version must not get.
 
 Done when, for each version in the supported range:
 
@@ -331,9 +340,15 @@ Done when:
 
 ### Step 8: Backport mechanism
 
-Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Blocked on the two backport decisions.
+Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Partly done on 2026-12-30, before steps 5 to 7, because Python 3.14 needed it.
 
-Implement the rules in [[plan#Design#Backports]]. A candidate for the first backport is `ReaderWriterTestsMixin`, which exists only on `main`; check its applicability to older versions before choosing it.
+What exists is described in [[adapter#Backports]]: a copy stands in for a class whose whole module is missing, and `test_server_context.py` is the first copy. The licence changes are made and both licence files are in the built wheel and sdist. Still missing:
+
+- The drift check. It also has to report when CPython `main` has merged the change that the copy already contains, so that the copy can be replaced by an unmodified copy of CPython's file. The header of the copy does not give the pull request number yet.
+- A copy of single tests in a class that older interpreters already have. The one test replaced so far is an [[adapter#Overrides#A test that reads private transport attributes|override]] written by hand.
+- The two backport decisions, which block anything beyond this one copy.
+
+Implement the rules in [[plan#Design#Backports]]. A candidate for the next backport is `ReaderWriterTestsMixin`, which exists only on `main`; check its applicability to older versions before choosing it.
 
 The core loop tests of [[plan#Background#What the shared tests leave out]] are the other candidate once CPython has them, and the one consumers miss most. Like the 12 tests that 3.16 adds to registered groups, they may land in a class that older interpreters already have, so the mechanism has to work per test and not only per class.
 

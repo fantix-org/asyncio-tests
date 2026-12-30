@@ -95,3 +95,14 @@ class ServerSslContexts(NeedsSsl):
 
         self.server_ssl_context = utils.simple_server_sslcontext()
         self.client_ssl_context = utils.simple_client_sslcontext()
+
+
+# @lat: [[adapter#Overrides#A test that reads private transport attributes]]
+class ServerContextIsReading:
+    """Replace ``test_gh140947``, which reads private attributes of the
+    stock transports, with the version in this package's copy."""
+
+    def test_gh140947(self):
+        from ._backports import server_context
+
+        server_context.ServerContextvarsTestCase.test_gh140947(self)

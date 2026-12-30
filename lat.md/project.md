@@ -19,7 +19,11 @@ The PSF licence is not used for the package's own code although CPython's tests 
 
 Code copied from CPython is different: the PSF licence requires that its text and the PSF copyright notice stay with every copy, so such files cannot be relicensed along with the rest.
 
-The distribution contains no CPython code today, so [[pyproject.toml]] declares `Apache-2.0` alone and [[LICENSE]] is the unmodified Apache-2.0 text.
+The copies are the files in [[src/asyncio_tests/_backports]], see [[adapter#Backports]]. [[pyproject.toml]] declares `Apache-2.0 AND PSF-2.0` and lists both licence files, which end up in the wheel and in the sdist.
+
+- [[LICENSE]] is the unmodified Apache-2.0 text.
+- [[LICENSE-PSF]] says which files it covers and holds the PSF's copyright notice and the PSF-2.0 text, taken from CPython's `LICENSE`. The older licences in that file belong to SPDX `Python-2.0`, not to `PSF-2.0`, and are left out.
+- Each copied file starts with `SPDX-License-Identifier: PSF-2.0`, its source commit, and a summary of every change made to it, which the PSF licence asks of a derivative work.
 
 ## Development environment
 
@@ -33,7 +37,7 @@ Not every Python distribution ships the `test` package, and the ones most conven
 
 | Distribution | Ships `test.test_asyncio` | Checked |
 |---|---|---|
-| Homebrew | yes | 3.11.18, 3.14.11, 3.15.3 |
+| Homebrew | yes | 3.11.18, 3.12.16, 3.13.18, 3.14.11, 3.15.3 |
 | Source build of CPython | yes | `main` |
 | GitHub `actions/setup-python` | yes | 3.9.25, 3.15.3 (package contents) |
 | uv-managed | no | 3.10 to 3.12 |

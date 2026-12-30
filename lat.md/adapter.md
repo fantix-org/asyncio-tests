@@ -1,6 +1,6 @@
 # Adapter
 
-Turns a loop factory into `unittest.TestCase` classes built from the loop-independent asyncio tests that ship with the running interpreter. Everything is reached through one function.
+Turns a loop factory into `unittest.TestCase` classes built from the loop-independent asyncio tests that ship with the running interpreter, and from [[adapter#Backports|copies]] of those it lacks. Everything is reached through one function.
 
 ## Entry point
 
@@ -18,11 +18,33 @@ Checked with unittest and pytest 9.2.0 on Python 3.15.3: both collect and run th
 
 A group is a named set of tests backed by one class in `test.test_asyncio`. The group names are the package's own stable identifiers; the classes behind them may differ between Python versions.
 
-[[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to a [[src/asyncio_tests/_groups.py#Group]], which names three kinds of classes as `module:qualname` strings: the class whose tests make up the group, the bases that class needs below it, and the [[adapter#Overrides|overrides]] that go ahead of it. [[src/asyncio_tests/_groups.py#resolve]] turns the strings into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
+[[src/asyncio_tests/_groups.py#GROUPS]] maps each group name to a [[src/asyncio_tests/_groups.py#Group]], which names three kinds of classes as `module:qualname` strings: the class whose tests make up the group, the bases that class needs below it, and the [[adapter#Overrides|overrides]] that go ahead of it. A fourth string may point to a [[adapter#Backports|copy]] of the first class. [[src/asyncio_tests/_groups.py#resolve]] turns the strings into objects, and only the entry point calls it. Importing `asyncio_tests` therefore never imports `test.test_asyncio`, so a module can import the package on any interpreter and fail or skip only where it builds the classes.
 
 Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` and CPython only ever combines it with `EventLoopTestsMixin`, so the `subprocess_protocol` group takes the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
 
-Twelve groups are registered, verified on Python 3.15 only, on Linux, macOS and Windows. They hold 230 tests on 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12). The registry does not vary by Python version yet.
+Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12).
+
+Python 3.15 is verified on Linux, macOS and Windows, Python 3.14 on macOS only so far. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
+
+## Backports
+
+A group can have a copy of its test class in this package, for interpreters whose `test.test_asyncio` has no such module. The interpreter's own class always wins over the copy.
+
+[[src/asyncio_tests/_groups.py#resolve_tests]] falls back to the copy only when importing the class fails with a `ModuleNotFoundError` for the module that contains the class. Two other failures look similar and must stay visible: an interpreter [[project#Development environment#Where the test package is available|without the test package]], and a class that is gone from a module that still exists, which is how a rename in CPython shows.
+
+The copies live in [[src/asyncio_tests/_backports]]. Each is CPython's file under a header that gives the source commit and every change made to it, and stays under CPython's licence, see [[project#Licence]]. They import `test.test_asyncio` at the top, so nothing imports them before test cases are built.
+
+### The server_context copy
+
+[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.14, where the module does not exist.
+
+CPython added the module in 3.15 together with a fix to its loops (gh-140947): protocol callbacks that follow `transport.resume_reading()` ran in the context of the task that called it. The maintainers kept the fix out of 3.14 and 3.13 as too large a behaviour change.
+
+- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loop of 3.14.
+- `test_gh140947` is the regression test for the fix. Without SSL it fails on the stock selector loop before 3.15. A third-party loop can pass it on those versions, because the bug is in the stock loops and not in the rest of asyncio. A third-party loop that fails it on Python 3.14 behaves like the stock loop of 3.14 and unlike the stock loop of 3.15.
+- The copy calls `asyncio.run(loop_factory=...)`, which Python 3.11 does not have.
+
+The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-30. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
 
 ## Loop seams
 
@@ -67,6 +89,14 @@ Three `subprocess` tests on Python 3.15 run their body with `asyncio.run(main())
 CPython skips its concrete start-TLS classes with a decorator when the interpreter has no `ssl` module. A class built from `BaseStartTLS` does not inherit that, so [[src/asyncio_tests/_fixtures.py#NeedsSsl]] skips the tests of `start_tls` in `setUp`.
 
 The `ssl` group needs no such override: `TestSSL` carries the decorator itself, and unittest's skip marker is inherited by subclasses. Tests that the concrete classes skip for a loop without some optional method are handled as [[adapter#Unsupported capabilities]].
+
+### A test that reads private transport attributes
+
+`test_gh140947` as shipped in Python 3.15 waits for the transport to pause by reading `transport._paused`, or `transport._ssl_protocol._app_reading_paused` over SSL. A transport that is not a stock one has neither.
+
+[[src/asyncio_tests/_fixtures.py#ServerContextIsReading]] replaces the test in both `server_context` groups with the version of [[adapter#Backports#The server_context copy]], which asks the public `transport.is_reading()`. The three stock transports answer that from the same private attributes, so nothing changes for them.
+
+This is the only test of the interpreter that the package replaces with its own copy. Python releases that are already published will always contain the old test, so the replacement stays while the package supports those releases.
 
 ### The SSL variant of server_context
 

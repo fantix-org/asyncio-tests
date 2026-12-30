@@ -54,15 +54,16 @@ between Python versions.
 
 ## Status
 
-Early development, tried on Python 3.15 only. Still planned:
+Early development, tried on Python 3.14 and 3.15 only. Still planned:
 
 - Groups for asyncio's high-level library, such as queues, timeouts, task
   groups and streams, and support for older Python versions.
 - Skipping, by default, the tests that can only pass on the stock loops
   because they reach into their internals.
-- **Backports.** Copies of tests that were added to newer CPython versions,
-  for interpreters that do not have them yet, the way `typing_extensions`
-  carries newer typing features.
+- **More backports.** Copies of tests that were added to newer CPython
+  versions, for interpreters that do not have them yet, the way
+  `typing_extensions` carries newer typing features. The first one gives
+  Python 3.14 the `server_context` groups, which CPython added in 3.15.
 
 ## Requirements
 
@@ -92,4 +93,7 @@ $ .venv/bin/python -m unittest
 
 ## Licence
 
-[Apache-2.0](LICENSE).
+`asyncio-tests` is released under the [Apache License 2.0](LICENSE).
+
+The test files in `src/asyncio_tests/_backports/` are copied from CPython and
+are under the [Python Software Foundation License](LICENSE-PSF).

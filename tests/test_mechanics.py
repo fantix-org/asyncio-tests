@@ -81,6 +81,15 @@ class MechanicsTests(unittest.TestCase):
             self.assertEqual(len(self.loops_made), 2)
             self.assertEqual(synthetic.loops_used, self.loops_made)
 
+    # @lat: [[self-tests#Mechanics#The runner is replaced only where unittest needs it]]
+    def test_runner_seam(self):
+        cases = make_test_cases(self.loop_factory)
+        has_seam = hasattr(unittest.IsolatedAsyncioTestCase, 'loop_factory')
+        for group, cls_name in self.each_group():
+            needed = group == 'loop_factory' and not has_seam
+            self.assertEqual(
+                '_setupAsyncioRunner' in vars(cases[cls_name]), needed)
+
     # @lat: [[self-tests#Mechanics#Fixture bases contribute no tests]]
     def test_fixture_bases(self):
         group = _groups.Group(

@@ -16,6 +16,10 @@ The rules of [[adapter#Entry point]] are checked on synthetic groups instead of 
 
 For each seam spelling, every test runs on a loop created by the caller's factory, and the factory is called once per test.
 
+### The runner is replaced only where unittest needs it
+
+A generated class has its own `_setupAsyncioRunner()` exactly when it is based on `IsolatedAsyncioTestCase` and that class has no `loop_factory` attribute, see [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]].
+
 ### Fixture bases contribute no tests
 
 A group built on a class without a `setUp` of its own, with a second class below it for the fixtures, has only the tests of the first. An ID naming a test of the second class matches nothing.
@@ -98,7 +102,9 @@ The registered groups are run against CPython's real test classes with a trivial
 
 ### Stock loop passes every group
 
-Every test of every registered group passes on a trivial subclass of `asyncio.EventLoop`. A failure here is a bug in this package, never in a loop.
+Every test of every registered group passes on [[tests/test_stock_loop.py#StockLoop]], a trivial subclass of the platform's stock loop. A failure here is a bug in this package, never in a loop.
+
+The stock loop is the selector loop, or the proactor loop on Windows. That is what `asyncio.EventLoop` stands for, and the self-tests spell it out because Python 3.12 does not have that name.
 
 One test is expected to fail: before Python 3.15 the stock selector loop has the bug that the backported `test_gh140947` tests for, see [[adapter#Backports#The server_context copy]]. [[tests/test_stock_loop.py#EXPECTED_FAILURES]] lists it as an expected failure, so the run fails if the test ever passes there. Windows is left out because the proactor loop does not have the bug: the test passes there on Python 3.14.
 

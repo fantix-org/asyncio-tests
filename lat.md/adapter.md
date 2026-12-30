@@ -22,9 +22,21 @@ A group is a named set of tests backed by one class in `test.test_asyncio`. The 
 
 Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` and CPython only ever combines it with `EventLoopTestsMixin`, so the `subprocess_protocol` group takes the latter as a base for its fixtures. The tests that come with it belong to `events`; the generated class sets each of them to `None`, which makes unittest and pytest pass over them.
 
-Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12). On 3.13.18 they hold 218, because five groups have fewer tests there: `events` (68), `sendfile` (22), `start_tls` (11), `ssl` (23) and `subprocess` (39).
+Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12).
 
-Python 3.13, 3.14 and 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
+Older versions of CPython have fewer tests in six of the groups:
+
+| Group | 3.12.16 | 3.13.18 | 3.14.11 and 3.15.3 |
+|---|---|---|---|
+| `events` | 61 | 68 | 73 |
+| `sock` | 14 | 15 | 15 |
+| `sendfile` | 20 | 22 | 23 |
+| `start_tls` | 11 | 11 | 15 |
+| `ssl` | 23 | 23 | 24 |
+| `subprocess` | 34 | 39 | 40 |
+| All twelve groups | 203 | 218 | 230 |
+
+Python 3.12 to 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
 
 ## Backports
 
@@ -36,21 +48,33 @@ The copies live in [[src/asyncio_tests/_backports]]. Each is CPython's file unde
 
 ### The server_context copy
 
-[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.13 and 3.14, where the module does not exist.
+[[src/asyncio_tests/_backports/server_context.py]] is `test_server_context.py` from CPython `main`. It backs `server_context` and `server_context_ssl` on Python 3.12 to 3.14, where the module does not exist.
 
 CPython added the module in 3.15 together with a fix to its loops (gh-140947): protocol callbacks that follow `transport.resume_reading()` ran in the context of the task that called it. The maintainers kept the fix out of 3.14 and 3.13 as too large a behaviour change.
 
-- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loops of 3.13 and 3.14.
+- Five of the six tests check behaviour that older stock loops already have. They pass on the stock loops of 3.12 to 3.14.
 - `test_gh140947` is the regression test for the fix. Without SSL it fails on the stock selector loop before 3.15. A third-party loop can pass it on those versions, because the bug is in the stock loops and not in the rest of asyncio. A third-party loop that fails it on Python 3.14 behaves like the stock loop of 3.14 and unlike the stock loop of 3.15.
 - The copy calls `asyncio.run(loop_factory=...)`, which Python 3.11 does not have.
 
-The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython in [pull request 165077](https://github.com/python/cpython/pull/165077) and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-30. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
+The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython in [pull request 165077](https://github.com/python/cpython/pull/165077) and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-29. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
 
 ## Loop seams
 
 Every generated class supplies the loop in all three ways CPython's shared tests ask for one, so a caller never needs to know which one a group uses.
 
 The class defines `create_event_loop()` and `new_loop()` methods and a `loop_factory` class attribute, all backed by the caller's loop factory. Which test classes use which spelling is listed in [[plan#Background#How the tests obtain a loop]]. The attribute is a `staticmethod`, because `IsolatedAsyncioTestCase` reads it from the instance and a plain function would be bound as a method.
+
+### IsolatedAsyncioTestCase without loop_factory
+
+Before Python 3.13 `IsolatedAsyncioTestCase` ignores a `loop_factory` attribute: it creates its `asyncio.Runner` without a loop factory, so a class based on it runs on a stock loop. The package replaces the method that creates the runner.
+
+On such an interpreter, a generated class based on `IsolatedAsyncioTestCase` gets [[src/asyncio_tests/_cases.py#_setup_asyncio_runner]] as its `_setupAsyncioRunner()`. It is that method as Python 3.13 has it, which passes `loop_factory` to the runner.
+
+- The condition is whether `IsolatedAsyncioTestCase` has a `loop_factory` attribute, not a version number. It is the only place where the package behaves differently depending on the interpreter.
+- `_setupAsyncioRunner()` is private to unittest. Only Python 3.11 and 3.12 lack the attribute, the method is the same in both, and both only receive security fixes.
+- It works the same under unittest and pytest, checked with pytest 9.2.0 on Python 3.12.16.
+
+An event loop policy that returns the factory's loops was tried as well and dropped. It recurses when the caller's factory itself calls `asyncio.new_event_loop()`. It also sends every hard-coded `asyncio.new_event_loop()` in a test to the factory, so [[self-tests#Real groups#Every test runs on the factory's loops]] could no longer find those tests.
 
 ## Overrides
 

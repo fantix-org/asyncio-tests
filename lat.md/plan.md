@@ -160,11 +160,11 @@ One function takes a loop factory and returns test classes for the running inter
 The package's main content is data: for each supported Python version, what exists and what needs working around.
 
 - Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this, the same on every version.
-- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.13 to 3.15, which need the same ones.
+- Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.12 to 3.15, which need the same ones.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
 - The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
 
-Nothing in the package depends on the running version. The owner decided on 2026-12-30 that a group missing on an older version is filled by a [[adapter#Backports|backport]], so the set of groups does not vary. How the rest varies is not designed and is an [[plan#Open decisions|open decision]].
+Nothing in the package names a Python version. One thing depends on the interpreter, by whether it has a feature: [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]]. The owner decided on 2026-12-29 that a group missing on an older version is filled by a [[adapter#Backports|backport]], so the set of groups does not vary. How the rest varies is not designed and is an [[plan#Open decisions|open decision]].
 
 As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
@@ -213,7 +213,7 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 | Decision | Blocks | Notes |
 |---|---|---|
 | What `requires-python` says while walking back | Nothing yet | The range is settled, see [[plan#Steps#Step 4: Walk back through Python versions]], but [[pyproject.toml]] still declares nothing. Recommendation: declare the oldest verified version and lower it with each pass. |
-| How the data varies between Python versions | Support for 3.16, and any older version that needs it | Missing groups are settled: a backport fills them. Overrides and capability entries are not, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
+| How the data varies between Python versions | Support for 3.16, and any older version that needs it | Missing groups are settled: a backport fills them. One loop seam is chosen by whether the interpreter has a feature, with the owner's agreement on 2026-12-29. Overrides and capability entries are not settled, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
 | Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. The owner allowed the second once, for `test_gh140947`, without making it the rule. Recommendation: missing tests only, case by case beyond that. |
 | Whether a group may hold part of a class | Part of [[plan#Steps#Step 9b: Tests outside the shared classes]] | Needed for 68 tests in three classes, see [[plan#Background#Tests outside the shared classes]]. A list of test names inside a class of the stock loop goes stale without notice. Recommendation: no; register whole classes and get the rest moved into shared classes in CPython. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
@@ -282,18 +282,17 @@ What turned out differently:
 
 ### Step 4: Walk back through Python versions
 
-Extend support one older Python version at a time, down to 3.11. The owner set that range on 2026-12-30, starting at 3.14.
+Extend support one older Python version at a time, down to 3.11. The owner set that range on 2026-12-29, starting at 3.14.
 
 For each version, record which groups and classes exist, which seams they use, and what needs overriding. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
-**Python 3.14 and 3.13** are done: both are in the CI matrix and the self-tests are green on Linux, macOS and Windows. They differ from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
+**Python 3.14, 3.13 and 3.12** are done: all are in the CI matrix and the self-tests are green on Linux, macOS and Windows. They differ from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
 
-Python 3.13 needed no change in the package. Five groups have fewer tests there, see [[adapter#Groups]], and the self-tests had to stop using `assertIsSubclass`, which unittest has from 3.14.
+Python 3.13 needed no change in the package. Some groups have fewer tests there, see [[adapter#Groups]], and the self-tests had to stop using `assertIsSubclass`, which unittest has from 3.14.
 
-What a first look at the older versions showed, all on macOS with Homebrew's interpreters and none of it built on yet:
+Python 3.12 needed one change in the package: `IsolatedAsyncioTestCase` has no `loop_factory` there, see [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]]. The self-tests' stand-in no longer uses the name `asyncio.EventLoop`, which 3.12 lacks.
 
-- **3.12.16 and 3.11.18.** The ten groups resolve, with 191 and 184 tests. Nothing ran: the self-tests' stand-in is a subclass of `asyncio.EventLoop`, which these versions lack, as they lack `IsolatedAsyncioTestCase.loop_factory`. Loop policies still exist before 3.16.
-- **3.11.18.** `asyncio.run()` has no `loop_factory` parameter, which the copy and the override for `asyncio.run` use. `asyncio.Runner` has it. With `run_coro()` replaced by one that uses `Runner`, Python 3.15's `test_server_context.py` ran on 3.11 with the same result as on 3.14.
+**Python 3.11** is left. A first look on 3.11.18 on macOS, with the self-tests as they are now: everything passes except the two `server_context` groups. `asyncio.run()` has no `loop_factory` parameter there, which the copy and the override for `asyncio.run` use. `asyncio.Runner` has it. With `run_coro()` replaced by one that uses `Runner`, Python 3.15's `test_server_context.py` ran on 3.11 with the same result as on 3.14. The ten groups other than `server_context` hold 184 tests there.
 
 How overrides vary between versions is still an open decision, see [[plan#Open decisions]]. Stop and ask when a version needs an override that another version must not get.
 
@@ -341,7 +340,7 @@ Done when:
 
 ### Step 8: Backport mechanism
 
-Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Partly done on 2026-12-30, before steps 5 to 7, because Python 3.14 needed it.
+Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Partly done on 2026-12-29, before steps 5 to 7, because Python 3.14 needed it.
 
 What exists is described in [[adapter#Backports]]: a copy stands in for a class whose whole module is missing, and `test_server_context.py` is the first copy. The licence changes are made and both licence files are in the built wheel and sdist. Still missing:
 

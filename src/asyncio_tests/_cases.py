@@ -1,4 +1,5 @@
 """The entry point: build test cases for a loop factory."""
+import asyncio
 import functools
 import inspect
 import sys
@@ -32,6 +33,16 @@ def _expected_failure(func):
         def test(self):
             return func(self)
     return unittest.expectedFailure(test)
+
+
+# @lat: [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]]
+def _setup_asyncio_runner(self):
+    # IsolatedAsyncioTestCase._setupAsyncioRunner() as it is from Python 3.13
+    # on.  Before that it creates the runner without a loop factory, so the
+    # tests would run on a stock loop.
+    assert self._asyncioRunner is None, 'asyncio runner is already initialized'
+    self._asyncioRunner = asyncio.Runner(
+        debug=True, loop_factory=self.loop_factory)
 
 
 def _caller_module():
@@ -94,6 +105,10 @@ def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
         if module is not None:
             ns['__module__'] = module
         probe = type('_Probe', bases, {})
+        if (issubclass(probe, unittest.IsolatedAsyncioTestCase)
+                and not hasattr(unittest.IsolatedAsyncioTestCase,
+                                'loop_factory')):
+            ns['_setupAsyncioRunner'] = _setup_asyncio_runner
         own = set(loader.getTestCaseNames(tests))
         for name in loader.getTestCaseNames(probe):
             if name not in own:

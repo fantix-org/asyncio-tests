@@ -12,7 +12,13 @@ from unittest import mock
 from asyncio_tests import _capabilities, _fixtures, _groups, make_test_cases
 
 
-class StockLoop(asyncio.EventLoop):
+# What asyncio.EventLoop is, on Python 3.12 as well, which does not have that
+# name yet.
+_EventLoop = (asyncio.ProactorEventLoop if sys.platform == 'win32'
+              else asyncio.SelectorEventLoop)
+
+
+class StockLoop(_EventLoop):
     """A trivial subclass of the stock loop."""
 
 

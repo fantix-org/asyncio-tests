@@ -24,7 +24,7 @@ Only the first class contributes tests. `SubprocessTestsMixin` has no `setUp` an
 
 Twelve groups are registered. They hold 230 tests on both 3.14.11 and 3.15.3: `events` (73), `subprocess_protocol` (14), `sock` (15), `sendfile` (23), `buffered_proto` (1), `start_server` (1), `start_tls` (15), `ssl` (24), `server_context` (6), `server_context_ssl` (6), `subprocess` (40) and `locks` (12).
 
-Python 3.15 is verified on Linux, macOS and Windows, Python 3.14 on macOS only so far. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
+Python 3.14 and 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
 
 ## Backports
 

@@ -23,7 +23,7 @@ UNSUPPORTED = ['add_reader'] if sys.platform == 'win32' else []
 # Before Python 3.15 the stock selector loop runs the protocol callbacks that
 # follow resume_reading() in the context of the task that called it.  CPython
 # fixed that in 3.15 only (gh-140947), and older interpreters get the test
-# for it as a backport.  The issue says the proactor loop was not affected.
+# for it as a backport.  The proactor loop does not have the bug.
 EXPECTED_FAILURES = (
     ['server_context.test_gh140947']
     if sys.version_info < (3, 15) and sys.platform != 'win32' else [])

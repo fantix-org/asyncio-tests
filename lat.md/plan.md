@@ -286,7 +286,7 @@ Extend support one older Python version at a time, down to 3.11. The owner set t
 
 For each version, record which groups and classes exist, which seams they use, and what needs overriding. On each version, let [[self-tests#Real groups#Every test runs on the factory's loops]] find the hard-coded loops instead of reading for them.
 
-**Python 3.14** passes locally: the self-tests are green on 3.14.11 on macOS, and the version is in the CI matrix, which has not run yet. It differs from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
+**Python 3.14** is done: the version is in the CI matrix and the self-tests are green on Linux, macOS and Windows. It differs from 3.15 in one thing, the missing `test_server_context` module, which [[adapter#Backports#The server_context copy]] fills. The stock loop fails one backported test there, see [[self-tests#Real groups#Stock loop passes every group]].
 
 What a first look at the older versions showed, all on macOS with Homebrew's interpreters and none of it built on yet:
 

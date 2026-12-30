@@ -100,7 +100,7 @@ The registered groups are run against CPython's real test classes with a trivial
 
 Every test of every registered group passes on a trivial subclass of `asyncio.EventLoop`. A failure here is a bug in this package, never in a loop.
 
-One test is expected to fail: before Python 3.15 the stock selector loop has the bug that the backported `test_gh140947` tests for, see [[adapter#Backports#The server_context copy]]. [[tests/test_stock_loop.py#EXPECTED_FAILURES]] lists it as an expected failure, so the run fails if the test ever passes there. Windows is left out because the CPython issue reports the proactor loop as unaffected; that was not tried here.
+One test is expected to fail: before Python 3.15 the stock selector loop has the bug that the backported `test_gh140947` tests for, see [[adapter#Backports#The server_context copy]]. [[tests/test_stock_loop.py#EXPECTED_FAILURES]] lists it as an expected failure, so the run fails if the test ever passes there. Windows is left out because the proactor loop does not have the bug: the test passes there on Python 3.14.
 
 On Windows the stock loop is the proactor loop, so [[tests/test_stock_loop.py#UNSUPPORTED]] declares `add_reader` as an [[adapter#Unsupported capabilities|unsupported capability]] there, the way a third-party loop would. That makes the stock loop on Windows the check that the capability's test list is complete.
 

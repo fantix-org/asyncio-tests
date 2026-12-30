@@ -5,9 +5,10 @@
 #
 # Changed from that commit: test_gh140947 waits for the transport to pause
 # with the public transport.is_reading(), instead of reading the private
-# attributes of the stock transports.  The change is proposed to CPython and
-# not merged there yet.  When CPython has merged it, replace this file with
-# an unmodified copy of CPython's file.
+# attributes of the stock transports.  The change is proposed to CPython in
+# https://github.com/python/cpython/pull/165077 and not merged there yet.
+# When CPython has merged it, replace this file with an unmodified copy of
+# CPython's file.
 #
 # Everything below this header is CPython's file.
 

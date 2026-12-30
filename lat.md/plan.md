@@ -344,7 +344,7 @@ Add the machinery for carrying newer tests on older interpreters, with one real 
 
 What exists is described in [[adapter#Backports]]: a copy stands in for a class whose whole module is missing, and `test_server_context.py` is the first copy. The licence changes are made and both licence files are in the built wheel and sdist. Still missing:
 
-- The drift check. It also has to report when CPython `main` has merged the change that the copy already contains, so that the copy can be replaced by an unmodified copy of CPython's file. The header of the copy does not give the pull request number yet.
+- The drift check. It also has to report when CPython `main` has merged the change that the copy already contains, so that the copy can be replaced by an unmodified copy of CPython's file. That change is [pull request 165077](https://github.com/python/cpython/pull/165077).
 - A copy of single tests in a class that older interpreters already have. The one test replaced so far is an [[adapter#Overrides#A test that reads private transport attributes|override]] written by hand.
 - The two backport decisions, which block anything beyond this one copy.
 

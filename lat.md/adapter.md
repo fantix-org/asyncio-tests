@@ -44,7 +44,7 @@ CPython added the module in 3.15 together with a fix to its loops (gh-140947): p
 - `test_gh140947` is the regression test for the fix. Without SSL it fails on the stock selector loop before 3.15. A third-party loop can pass it on those versions, because the bug is in the stock loops and not in the rest of asyncio. A third-party loop that fails it on Python 3.14 behaves like the stock loop of 3.14 and unlike the stock loop of 3.15.
 - The copy calls `asyncio.run(loop_factory=...)`, which Python 3.11 does not have.
 
-The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-30. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
+The copy differs from CPython in one place: its `test_gh140947` waits with `transport.is_reading()` instead of reading private transport attributes. That change is proposed to CPython in [pull request 165077](https://github.com/python/cpython/pull/165077) and not merged yet, so the copy breaks the rule that only tests already in CPython `main` are copied. The owner allowed this exception on 2026-12-30. Once `main` has the change, the file is replaced by an unmodified copy of CPython's file.
 
 ## Loop seams
 

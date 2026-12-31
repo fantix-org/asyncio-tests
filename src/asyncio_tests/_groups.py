@@ -18,10 +18,10 @@ class Group(typing.NamedTuple):
     # The class whose tests make up the group.
     tests: str
     # What that class needs below it.  Tests defined here are left out.
-    bases: tuple = ()
+    bases: tuple[typing.Any, ...] = ()
     # Fixtures of this package that correct the classes above, see
     # ``_fixtures``.
-    overrides: tuple = ()
+    overrides: tuple[typing.Any, ...] = ()
     # This package's copy of *tests*, for interpreters without its module.
     backport: str | None = None
 
@@ -90,7 +90,7 @@ GROUPS = {
 }
 
 
-def resolve(ref):
+def resolve(ref: str) -> typing.Any:
     """Return the object named by a 'module:qualname' reference."""
     module, _, qualname = ref.partition(':')
     obj = importlib.import_module(module)
@@ -100,7 +100,7 @@ def resolve(ref):
 
 
 # @lat: [[adapter#Backports]]
-def resolve_tests(group):
+def resolve_tests(group: Group) -> typing.Any:
     """Return the class whose tests make up *group*.
 
     The interpreter's own class wins.  The backport stands in only when the

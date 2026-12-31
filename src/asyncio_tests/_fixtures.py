@@ -10,6 +10,8 @@ import functools
 import inspect
 from unittest import mock
 
+from . import _typedefs
+
 
 # @lat: [[adapter#Overrides#Closing a loop that is not a BaseEventLoop]]
 class CloseLoop:
@@ -17,7 +19,7 @@ class CloseLoop:
     ``BaseEventLoop`` because it reads ``loop._default_executor``."""
 
     @staticmethod
-    def close_loop(loop):
+    def close_loop(loop: asyncio.AbstractEventLoop) -> None:
         if isinstance(loop, asyncio.BaseEventLoop):
             from test.test_asyncio import utils
 
@@ -58,7 +60,7 @@ class SslSetUp:
         self.addCleanup(self.loop.close)
 
 
-def _run(main, *, debug=None, loop_factory=None):
+def _run(main: _typedefs.Coro[_typedefs.T], *, debug: bool | None = None, loop_factory: _typedefs.LoopFactory | None = None) -> _typedefs.T:
     # What asyncio.run() does from Python 3.12 on.  Its check for a running
     # loop is left to Runner.run(), which makes the same one.
     with asyncio.Runner(debug=debug, loop_factory=loop_factory) as runner:
@@ -75,7 +77,7 @@ class AsyncioRunFactory:
     one that has it.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
         run = asyncio.run
         if 'loop_factory' not in inspect.signature(run).parameters:
             run = _run
@@ -90,7 +92,7 @@ class AsyncioRunFactory:
 class NeedsSsl:
     """Skip the tests on an interpreter that has no ``ssl`` module."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         try:
             import ssl  # noqa: F401
         except ImportError:
@@ -102,7 +104,7 @@ class NeedsSsl:
 class ServerSslContexts(NeedsSsl):
     """Run the ``ServerContextvarsTestCase`` tests over SSL."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         super().setUp()
         from test.test_asyncio import utils
 
@@ -115,7 +117,7 @@ class ServerContextIsReading:
     """Replace ``test_gh140947``, which reads private attributes of the
     stock transports, with the version in this package's copy."""
 
-    def test_gh140947(self):
+    def test_gh140947(self) -> None:
         from ._backports import server_context
 
         server_context.ServerContextvarsTestCase.test_gh140947(self)

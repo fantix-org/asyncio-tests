@@ -8,10 +8,12 @@
 
 import asyncio
 import contextvars
-import unittest
 import sys
-
+import typing
+import unittest
 from unittest import TestCase
+
+from .. import _typedefs
 
 try:
     import ssl
@@ -20,7 +22,8 @@ except ImportError:
 
 from test.test_asyncio import utils as test_utils
 
-def tearDownModule():
+
+def tearDownModule() -> None:
     asyncio.set_event_loop(None)
 
 class ServerContextvarsTestCase:
@@ -28,15 +31,18 @@ class ServerContextvarsTestCase:
     server_ssl_context = None  # To be defined in subclasses for SSL tests
     client_ssl_context = None  # To be defined in subclasses for SSL tests
 
-    def run_coro(self, coro):
+    def run_coro(self, coro: _typedefs.Coro[_typedefs.T]) -> _typedefs.T:
         return asyncio.run(coro, loop_factory=self.loop_factory)
 
-    def test_start_server1(self):
+    def test_start_server1(self) -> None:
         # Test that asyncio.start_server captures the context at the time of server creation
         async def test():
             var = contextvars.ContextVar("var", default="default")
 
-            async def handle_client(reader, writer):
+            async def handle_client(
+                reader: asyncio.StreamReader, 
+                writer: asyncio.StreamWriter
+            ) -> None:
                 value = var.get()
                 writer.write(value.encode())
                 await writer.drain()
@@ -47,7 +53,7 @@ class ServerContextvarsTestCase:
             # change the value
             var.set("after_server")
 
-            async def client(addr):
+            async def client(addr: _typedefs.AddressType) -> str:
                 reader, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 data = await reader.read(100)
@@ -63,12 +69,15 @@ class ServerContextvarsTestCase:
 
         self.run_coro(test())
 
-    def test_start_server2(self):
+    def test_start_server2(self) -> None:
         # Test that mutations to the context in one handler don't affect other handlers or the server's context
-        async def test():
+        async def test() -> None:
             var = contextvars.ContextVar("var", default="default")
 
-            async def handle_client(reader, writer):
+            async def handle_client(
+                reader: asyncio.StreamReader, 
+                writer: asyncio.StreamWriter
+            ) -> None:
                 value = var.get()
                 writer.write(value.encode())
                 var.set("in_handler")
@@ -79,7 +88,7 @@ class ServerContextvarsTestCase:
                                                ssl=self.server_ssl_context)
             var.set("after_server")
 
-            async def client(addr):
+            async def client(addr: _typedefs.AddressType) -> str:
                 reader, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 data = await reader.read(100)
@@ -97,13 +106,16 @@ class ServerContextvarsTestCase:
 
         self.run_coro(test())
 
-    def test_start_server3(self):
+    def test_start_server3(self) -> None:
         # Test that mutations to context in concurrent handlers don't affect each other or the server's context
-        async def test():
+        async def test() -> None:
             var = contextvars.ContextVar("var", default="default")
             var.set("before_server")
 
-            async def handle_client(reader, writer):
+            async def handle_client(
+                reader: asyncio.StreamReader, 
+                writer: asyncio.StreamWriter
+            ) -> None:
                 writer.write(var.get().encode())
                 await writer.drain()
                 writer.close()
@@ -112,7 +124,7 @@ class ServerContextvarsTestCase:
                                                ssl=self.server_ssl_context)
             var.set("after_server")
 
-            async def client(addr):
+            async def client(addr: _typedefs.AddressType) -> None:
                 reader, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 data = await reader.read(100)
@@ -130,10 +142,10 @@ class ServerContextvarsTestCase:
 
         self.run_coro(test())
 
-    def test_create_server1(self):
+    def test_create_server1(self) -> None:
         # Test that loop.create_server captures the context at the time of server creation
         # and that mutations to the context in protocol callbacks don't affect the server's context
-        async def test():
+        async def test() -> None:
             var = contextvars.ContextVar("var", default="default")
 
             class EchoProtocol(asyncio.Protocol):
@@ -149,7 +161,7 @@ class ServerContextvarsTestCase:
                 ssl=self.server_ssl_context)
             var.set("after_server")
 
-            async def client(addr):
+            async def client(addr: _typedefs.AddressType) -> None:
                 reader, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 data = await reader.read(100)
@@ -174,7 +186,7 @@ class ServerContextvarsTestCase:
                 def __init__(self):
                     super().__init__()
                     assert var.get() == "default", var.get()
-                def connection_made(self, transport):
+                def connection_made(self, transport: asyncio.BaseTransport) -> None:
                     self.transport = transport
                     value = var.get()
                     var.set("in_handler")
@@ -187,7 +199,7 @@ class ServerContextvarsTestCase:
 
             var.set("after_server")
 
-            async def client(addr, expected):
+            async def client(addr: _typedefs.AddressType, expected: str):
                 reader, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 data = await reader.read(100)
@@ -204,15 +216,15 @@ class ServerContextvarsTestCase:
 
         self.run_coro(test())
 
-    def test_gh140947(self):
+    def test_gh140947(self) -> None:
         # See https://github.com/python/cpython/issues/140947
 
         cvar1 = contextvars.ContextVar("cvar1")
         cvar2 = contextvars.ContextVar("cvar2")
         cvar3 = contextvars.ContextVar("cvar3")
-        results = {}
+        results: dict[str, list[tuple[str, typing.Any]]] = {}
 
-        def capture_context(meth):
+        def capture_context(meth: str) -> None:
             result = []
             for k,v in contextvars.copy_context().items():
                 if k.name.startswith("cvar"):
@@ -220,16 +232,16 @@ class ServerContextvarsTestCase:
             results[meth] = sorted(result)
 
         class DemoProtocol(asyncio.Protocol):
-            def __init__(self, on_conn_lost):
+            def __init__(self, on_conn_lost: asyncio.Future[bool]) -> None:
                 self.transport = None
                 self.on_conn_lost = on_conn_lost
-                self.tasks = set()
+                self.tasks: set[asyncio.Task[typing.Any]] = set()
 
-            def connection_made(self, transport):
+            def connection_made(self, transport: asyncio.BaseTransport) -> None:
                 capture_context("connection_made")
                 self.transport = transport
 
-            def data_received(self, data):
+            def data_received(self, data:bytes) -> None:
                 capture_context("data_received")
 
                 task = asyncio.create_task(self.asgi())
@@ -238,12 +250,12 @@ class ServerContextvarsTestCase:
 
                 self.transport.pause_reading()
 
-            def connection_lost(self, exc):
+            def connection_lost(self, exc: Exception | None) -> None:
                 capture_context("connection_lost")
                 if not self.on_conn_lost.done():
                     self.on_conn_lost.set_result(True)
 
-            async def asgi(self):
+            async def asgi(self) -> None:
                 capture_context("asgi start")
                 cvar1.set(True)
                 # make sure that we only resume after the pause
@@ -255,7 +267,7 @@ class ServerContextvarsTestCase:
                 cvar3.set(True)
                 capture_context("asgi end")
 
-        async def main():
+        async def main() -> None:
             loop = asyncio.get_running_loop()
             on_conn_lost = loop.create_future()
 
@@ -264,7 +276,7 @@ class ServerContextvarsTestCase:
                 ssl=self.server_ssl_context)
             async with server:
                 addr = server.sockets[0].getsockname()
-                reader, writer = await asyncio.open_connection(*addr,
+                _, writer = await asyncio.open_connection(*addr,
                                                                ssl=self.client_ssl_context)
                 writer.write(b"anything")
                 await writer.drain()

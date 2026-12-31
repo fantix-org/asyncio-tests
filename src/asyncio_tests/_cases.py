@@ -1,15 +1,17 @@
 """The entry point: build test cases for a loop factory."""
 import asyncio
+import collections.abc as cabc
 import functools
 import inspect
 import sys
+import typing
 import unittest
 import warnings
 
-from . import _capabilities, _groups
+from . import _capabilities, _groups, _typedefs
 
 
-def _skipped(func, reason):
+def _skipped(func: cabc.Callable[..., _typedefs.T], reason: str) -> cabc.Callable[[typing.Any], _typedefs.T]:
     @unittest.skip(reason)
     @functools.wraps(func)
     def test(self):
@@ -18,7 +20,7 @@ def _skipped(func, reason):
 
 
 # @lat: [[adapter#Expected failures and skips]]
-def _expected_failure(func):
+def _expected_failure(func: cabc.Callable[..., _typedefs.T]) -> cabc.Callable[[typing.Any], _typedefs.T]:
     # unittest.expectedFailure marks the function object it is given, and
     # that object is shared with CPython's own test classes.  Mark a wrapper
     # instead.  IsolatedAsyncioTestCase only awaits what
@@ -26,11 +28,11 @@ def _expected_failure(func):
     # async wrapper.
     if inspect.iscoroutinefunction(func):
         @functools.wraps(func)
-        async def test(self):
+        async def test(self) -> _typedefs.T:
             return await func(self)
     else:
         @functools.wraps(func)
-        def test(self):
+        def test(self) -> _typedefs.T:
             return func(self)
     return unittest.expectedFailure(test)
 
@@ -45,7 +47,7 @@ def _setup_asyncio_runner(self):
         debug=True, loop_factory=self.loop_factory)
 
 
-def _caller_module():
+def _caller_module() -> typing.Any | None:
     # The module make_test_cases() was called from, the way namedtuple
     # finds it.
     try:
@@ -55,7 +57,7 @@ def _caller_module():
 
 
 # @lat: [[adapter#Entry point]]
-def make_test_cases(loop_factory, *, prefix='', skip_groups=(),
+def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_groups=(),
                     unsupported=(), expected_failures=(), skip_tests=()):
     """Return ``{class_name: TestCase subclass}`` for *loop_factory*.
 

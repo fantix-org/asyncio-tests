@@ -343,15 +343,15 @@ What turned out differently:
 - CI got `3.16-dev` on the three platforms and not `main` on Windows. The alpha it stands for today, 3.16.0a3, has neither the class nor the proactor loop's `add_reader()`. There the copy is used, and Windows skips the group and the three `events` tests. The first run of those tests on Windows comes with 3.16.0a4, in a daily run and not in a pull request.
 - The 12 tests that 3.16 adds to the older groups are not carried to older versions, see [[plan#Background#What newer tests need from older versions]].
 - Two of the 25 tests call private methods of the stock loops and belong to [[plan#Steps#Step 6: Implementation-detail lists]], see [[adapter#Backports#The reader_writer copy]].
-- So far the self-tests ran on macOS only: Python 3.11 to 3.15 from Homebrew, and a local build of `main`, where the interpreter's own class is used.
+- CI ran it in pull request 9 on Linux, macOS and Windows: Python 3.11 to 3.15 and 3.16.0a3 pass, and so does `main` on Linux, where the interpreter's own class is used. On Windows every one of these skips the group.
 
 A check for leftover file descriptors that needs no private attribute was tried on the stock selector loop on macOS and is not in the package, because it would be a test of the package's own invention. It lets the loop run idle for 0.1 seconds and requires the thread's CPU time to stay below 0.05 seconds: a file descriptor that is left registered and ready makes the loop spin. On a loop changed to leave file descriptors registered it failed 11 of the 15 tests that the private check fails, and on the stock loops of 3.11, 3.13 and 3.15 it never failed in 225 runs. Requiring `remove_reader()` and `remove_writer()` to return `False` found nothing more than no check at all. The candidate place for the first is CPython's mixin.
 
 Done when:
 
-- `reader_writer` is registered, and the stock-loop stand-in passes it on 3.16 on Linux, macOS and Windows. Seen on macOS with a build of `main`. Linux and macOS with `3.16-dev` use the copy until 3.16.0a4.
+- `reader_writer` is registered, and the stock-loop stand-in passes it on 3.16 on Linux, macOS and Windows. Seen with `main` on Linux in CI and on macOS with a local build. Not seen on Windows, see above.
 - On Windows with 3.16 the stand-in declares no unsupported capability and passes the three `events` tests of `add_reader`. Not seen yet, see above.
-- The self-tests stay green on Python 3.11 to 3.15. Seen on macOS, CI has to show Linux and Windows.
+- The self-tests stay green on Python 3.11 to 3.15. Seen in CI on the three platforms.
 
 ### Step 6: Implementation-detail lists
 

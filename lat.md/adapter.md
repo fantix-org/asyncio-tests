@@ -38,7 +38,7 @@ Older versions of CPython have fewer tests in six of the groups:
 
 Python 3.11 to 3.15 are verified on Linux, macOS and Windows. The registry is the same on every Python version and contains no version numbers. A group whose class an interpreter lacks is filled by a [[adapter#Backports|backport]].
 
-CPython `main`, which becomes Python 3.16, had 267 tests in the thirteen groups on 2026-12-30. They pass on the stock selector loop on macOS.
+CPython `main`, which becomes Python 3.16, had 267 tests in the thirteen groups on 2026-12-30. They pass on the stock selector loop on Linux and macOS.
 
 ## Backports
 

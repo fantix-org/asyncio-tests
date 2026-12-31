@@ -28,7 +28,7 @@ jobs:
         os: [ubuntu-latest, blacksmith-6vcpu-macos-latest, windows-latest]
         # Only versions the package has been verified on.  Interpreters from
         # setup-python ship the `test` package, which this project needs.
-        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15', '3.16-dev']
         include:
           # CPython main, built from source.  One platform is enough to
           # notice a change in CPython's shared test classes.

@@ -58,12 +58,13 @@ def _caller_module() -> typing.Any | None:
 
 # @lat: [[adapter#Entry point]]
 def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_groups=(),
-                    unsupported=(), expected_failures=(), skip_tests=()):
+                    unsupported=(), expected_failures=(), skip_tests=(), no_fd_registrations=None):
     """Return ``{class_name: TestCase subclass}`` for *loop_factory*.
 
     The classes run the loop-independent asyncio tests that ship with the
     running interpreter, and this package's copies of those it lacks, on
-    loops created by calling *loop_factory* without arguments.  Add them to a test module's namespace to have them collected::
+    loops created by calling *loop_factory* without arguments.  Add them to
+    a test module's namespace to have them collected::
 
         globals().update(make_test_cases(MyLoop, prefix='My'))
 
@@ -73,6 +74,11 @@ def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_grou
     the tests that need them are skipped.  *expected_failures* and
     *skip_tests* are iterables of test IDs written as ``'group.test_name'``;
     a test listed in both is skipped.
+
+    *no_fd_registrations* is a callable that takes a loop and raises
+    ``AssertionError`` if a file descriptor is still registered with it for
+    reading or writing.  The ``reader_writer`` tests call it where CPython
+    checks this on its own loops.  Without it nothing is checked there.
     """
     skip_groups = set(skip_groups)
     unknown = skip_groups - _groups.GROUPS.keys()
@@ -82,10 +88,11 @@ def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_grou
     unknown = unsupported - _capabilities.CAPABILITIES.keys()
     if unknown:
         raise ValueError(f'unknown capabilities: {sorted(unknown)}')
-    # test ID -> the capability it needs and the loop does not have
-    missing = {test_id: capability
+    # test ID or group name -> the capability it needs and the loop does
+    # not have
+    missing = {entry: capability
                for capability in sorted(unsupported)
-               for test_id in _capabilities.CAPABILITIES[capability]}
+               for entry in _capabilities.CAPABILITIES[capability]}
     expected_failures = set(expected_failures)
     skip_tests = set(skip_tests)
     module = _caller_module()
@@ -103,6 +110,10 @@ def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_grou
             'loop_factory': staticmethod(loop_factory),
             'create_event_loop': lambda self: loop_factory(),
             'new_loop': lambda self: loop_factory(),
+            # Read by the NoFdRegistrations fixture.
+            'no_fd_registrations': (
+                None if no_fd_registrations is None
+                else staticmethod(no_fd_registrations)),
         }
         if module is not None:
             ns['__module__'] = module
@@ -124,10 +135,11 @@ def make_test_cases(loop_factory: _typedefs.LoopFactory, *, prefix='', skip_grou
                 ns[name] = _skipped(
                     getattr(probe, name),
                     'skipped by the event loop implementation')
-            elif test_id in missing:
+            elif test_id in missing or group in missing:
+                capability = missing.get(test_id) or missing[group]
                 ns[name] = _skipped(
                     getattr(probe, name),
-                    f'the loop does not support {missing[test_id]}')
+                    f'the loop does not support {capability}')
             elif test_id in expected_failures:
                 ns[name] = _expected_failure(getattr(probe, name))
         cls_name = f'{prefix}{group.title().replace("_", "")}Tests'

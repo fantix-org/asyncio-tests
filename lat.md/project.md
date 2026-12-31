@@ -9,7 +9,7 @@ A pure-Python distribution with no runtime dependencies, published as `asyncio-t
 [[pyproject.toml]] builds it with hatchling from a `src/` layout. The layout keeps the working tree off `sys.path`, so the self-tests only pass against an installed copy, which is also how consumers will use the package.
 
 - The sdist lists its contents explicitly. Hatchling reads only the top-level `.gitignore`, so its default selection ships `lat.md/` together with that directory's git-ignored local configuration and search cache.
-- `requires-python` is `>=3.11`, the oldest version in the [[project#Continuous integration|CI matrix]]. There is no upper bound, although no newer version than 3.15 is verified.
+- `requires-python` is `>=3.11`, the oldest version in the [[project#Continuous integration|CI matrix]]. There is no upper bound. The newest released version that is verified is 3.15, and CI also runs pre-releases of 3.16.
 
 ## Licence
 
@@ -60,7 +60,8 @@ pytest runs the same suite, but it is not a development dependency and nothing d
 [[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. It can also be started by hand. The repository is hosted at `github.com/fantix-org/asyncio-tests`.
 
 - Windows is in the matrix because the stock loop there is the proactor loop, while Linux and macOS use the selector loop.
-- The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names only released Python versions the package has been verified on, and [[project#Continuous integration#CPython main|CPython `main`]].
+- The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names the released Python versions the package has been verified on, `3.16-dev`, and [[project#Continuous integration#CPython main|CPython `main`]].
+- `3.16-dev` is the latest pre-release of Python 3.16 that `actions/setup-python` offers, on all three platforms. A new alpha takes its place without a change to the workflow. It is there for Windows: the proactor loop gets `add_reader()` in 3.16, and the `main` entry runs on Linux only.
 - The package is installed with pip, not in editable mode, and the tests run from the repository root. With the `src/` layout that tests the installed copy.
 - The tests run verbosely and each job has a time limit, so that a hanging loop test is cut off and the log names it.
 - A newer run for the same ref cancels the older one.

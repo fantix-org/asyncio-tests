@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0 AND PSF-2.0"
 license-files = ["LICENSE", "LICENSE-PSF"]
 authors = [
-    { name = "Fantix King" },
+    { name = "Fantix King",  email = "fantix.king@gmail.com" },
     { name = "Vizonex", email = "VizonexBusiness@gmail.com" }
 ]
 dependencies = []

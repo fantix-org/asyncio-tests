@@ -27,6 +27,7 @@ exclude = [
     "node_modules",
     "site-packages",
     "venv",
+    "_backports" # src/asyncio_tests/_backports are CPython copies, exclude them.
 ]
 
 # Same as Black.

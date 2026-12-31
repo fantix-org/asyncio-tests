@@ -26,8 +26,10 @@ class StockLoop(_EventLoop):
 # The proactor loop has no add_reader() and add_writer() before Python 3.16.
 # Such a loop inherits the methods that raise NotImplementedError.
 UNSUPPORTED = (
-    ['add_reader']
-    if StockLoop.add_reader is asyncio.AbstractEventLoop.add_reader else [])
+    ["add_reader"]
+    if StockLoop.add_reader is asyncio.AbstractEventLoop.add_reader
+    else []
+)
 
 # Before Python 3.15 the stock selector loop runs the protocol callbacks that
 # follow resume_reading() in the context of the task that called it.  CPython
@@ -43,16 +45,16 @@ EXPECTED_FAILURES = (
 # The first Python version whose test_asyncio has the class of a group that
 # this package has a copy of.
 NATIVE_FROM = {
-    'server_context': (3, 15),
-    'server_context_ssl': (3, 15),
-    'reader_writer': (3, 16, 0, 'alpha', 4),
+    "server_context": (3, 15),
+    "server_context_ssl": (3, 15),
+    "reader_writer": (3, 16, 0, "alpha", 4),
 }
 
 
-# @lat: [[self-tests#Real groups#The stock loops are checked for leftover file descriptors]]
+# @lat: [[self-tests#Real groups#The stock loops are checked for leftover file descriptors]]  # noqa: E501
 def no_fd_registrations(loop):
     """What CPython's own test classes check on the stock loops."""
-    if sys.platform == 'win32':
+    if sys.platform == "win32":
         # ProactorEventLoopTests.assertNoFdRegistrations()
         registered, expected = loop._fd_polls, {}
     else:
@@ -61,8 +63,7 @@ def no_fd_registrations(loop):
         registered = {key.fd for key in loop._selector.get_map().values()}
         expected = {loop._ssock.fileno()}
     if registered != expected:
-        raise AssertionError(
-            f'file descriptors are still registered: {registered!r}')
+        raise AssertionError(f"file descriptors are still registered: {registered!r}")
 
 
 # @lat: [[self-tests#Real groups#Every test runs on the factory's loops]]
@@ -103,10 +104,17 @@ def only_factory_loops(cases):
 
 # Any failure in these classes is a bug in this package.
 # @lat: [[self-tests#Real groups#Stock loop passes every group]]
-globals().update(only_factory_loops(make_test_cases(
-    StockLoop, prefix='Stock', unsupported=UNSUPPORTED,
-    expected_failures=EXPECTED_FAILURES,
-    no_fd_registrations=no_fd_registrations)))
+globals().update(
+    only_factory_loops(
+        make_test_cases(
+            StockLoop,
+            prefix="Stock",
+            unsupported=UNSUPPORTED,
+            expected_failures=EXPECTED_FAILURES,
+            no_fd_registrations=no_fd_registrations,
+        )
+    )
+)
 
 
 def group_tests(group):
@@ -129,20 +137,21 @@ class GroupTests(unittest.TestCase):
             for entry in entries:
                 with self.subTest(capability=capability, entry=entry):
                     # An entry without a test name is a whole group.
-                    group, _, name = entry.partition('.')
+                    group, _, name = entry.partition(".")
                     self.assertIn(group, _groups.GROUPS)
                     if name:
                         self.assertIn(name, group_tests(group))
 
     # @lat: [[self-tests#Real groups#The interpreter's class is used where it has one]]
     def test_native_classes(self):
-        copies = {group for group, spec in _groups.GROUPS.items()
-                  if spec.backport is not None}
+        copies = {
+            group for group, spec in _groups.GROUPS.items() if spec.backport is not None
+        }
         self.assertEqual(copies, NATIVE_FROM.keys())
         for group, version in NATIVE_FROM.items():
             with self.subTest(group=group):
                 cls = _groups.resolve_tests(_groups.GROUPS[group])
-                is_copy = cls.__module__.startswith('asyncio_tests._backports.')
+                is_copy = cls.__module__.startswith("asyncio_tests._backports.")
                 if sys.version_info >= version:
                     self.assertFalse(is_copy)
 

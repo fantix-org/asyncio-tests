@@ -20,11 +20,13 @@ SYNTHETIC_CLASSES = {
 # 'feature' is needed by the failing test of every group, and by a test that
 # does not exist on this "version".
 SYNTHETIC_CAPABILITIES = {
-    'feature': tuple(f'{group}.test_fail' for group in SYNTHETIC_CLASSES)
-               + ('new_loop.test_gone',),
-    'other_feature': (),
+    "feature": (
+        *tuple(f"{group}.test_fail" for group in SYNTHETIC_CLASSES),
+        "new_loop.test_gone",
+    ),
+    "other_feature": (),
     # Needed by every test of one group.
-    'group_feature': ('loop_factory',),
+    "group_feature": ("loop_factory",),
 }
 SYNTHETIC_GROUPS = {
     "create_event_loop": _groups.Group(
@@ -156,39 +158,48 @@ class MechanicsTests(unittest.TestCase):
         with self.assertRaises(ModuleNotFoundError):
             test_names(_groups.Group(missing, bases))
         # The copy is also used where the module is there without the class.
-        no_class = f'{synthetic.__name__}:NoSuchClass'
+        no_class = f"{synthetic.__name__}:NoSuchClass"
         self.assertEqual(
             test_names(_groups.Group(no_class, bases, backport=native)),
-            ['test_fail', 'test_pass'])
+            ["test_fail", "test_pass"],
+        )
         # Without a copy the missing class is the caller's to see.
         with self.assertRaises(AttributeError):
             test_names(_groups.Group(no_class, bases))
         # A copy does not hide a missing parent package, nor an error raised
         # while the module of the tests is being imported.
         with self.assertRaises(ModuleNotFoundError):
-            test_names(_groups.Group(
-                'no_such_package.synthetic:NewLoopMixin', bases,
-                backport=native))
-        with (mock.patch.object(_groups.importlib, 'import_module',
-                                side_effect=AttributeError('while importing')),
-              self.assertRaisesRegex(AttributeError, 'while importing')):
+            test_names(
+                _groups.Group(
+                    "no_such_package.synthetic:NewLoopMixin", bases, backport=native
+                )
+            )
+        with (
+            mock.patch.object(
+                _groups.importlib,
+                "import_module",
+                side_effect=AttributeError("while importing"),
+            ),
+            self.assertRaisesRegex(AttributeError, "while importing"),
+        ):
             test_names(_groups.Group(native, bases, backport=other))
 
     # @lat: [[self-tests#Mechanics#The caller checks for leftover file descriptors]]
     def test_no_fd_registrations(self):
         group = _groups.Group(
-            f'{synthetic.__name__}:FdCheckMixin',
-            (f'{synthetic.__name__}:CreateEventLoopMixin', 'unittest:TestCase'),
-            overrides=('asyncio_tests._fixtures:NoFdRegistrations',))
+            f"{synthetic.__name__}:FdCheckMixin",
+            (f"{synthetic.__name__}:CreateEventLoopMixin", "unittest:TestCase"),
+            overrides=("asyncio_tests._fixtures:NoFdRegistrations",),
+        )
         checked = []
 
         def leftover(loop):
             checked.append(loop)
-            raise AssertionError('still registered')
+            raise AssertionError("still registered")
 
         def result_of(**kwargs):
             del checked[:], self.loops_made[:]
-            with mock.patch.dict(_groups.GROUPS, {'fd': group}, clear=True):
+            with mock.patch.dict(_groups.GROUPS, {"fd": group}, clear=True):
                 [cls] = make_test_cases(self.loop_factory, **kwargs).values()
             return run(cls)
 
@@ -204,7 +215,7 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(len(checked), 1)
         # What it raises fails the test.
         result = result_of(no_fd_registrations=leftover)
-        self.assertEqual(names(result.failures), ['test_check'])
+        self.assertEqual(names(result.failures), ["test_check"])
         self.assertEqual(result.errors, [])
         self.assertEqual(checked, self.loops_made)
 
@@ -257,19 +268,20 @@ class MechanicsTests(unittest.TestCase):
     # @lat: [[self-tests#Mechanics#A capability can need a whole group]]
     def test_unsupported_group(self):
         cases = make_test_cases(
-            self.loop_factory, unsupported=['group_feature'],
-            expected_failures=['loop_factory.test_fail'])
+            self.loop_factory,
+            unsupported=["group_feature"],
+            expected_failures=["loop_factory.test_fail"],
+        )
         for group, cls_name in self.each_group():
             del self.loops_made[:]
             result = run(cases[cls_name])
-            if group != 'loop_factory':
+            if group != "loop_factory":
                 self.assertEqual(result.skipped, [])
                 continue
             self.assertTrue(result.wasSuccessful())
-            self.assertEqual(
-                names(result.skipped), ['test_fail', 'test_pass'])
+            self.assertEqual(names(result.skipped), ["test_fail", "test_pass"])
             for _, reason in result.skipped:
-                self.assertIn('does not support group_feature', reason)
+                self.assertIn("does not support group_feature", reason)
             self.assertEqual(result.expectedFailures, [])
             self.assertEqual(self.loops_made, [])
 

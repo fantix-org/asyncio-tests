@@ -23,7 +23,7 @@ class Group(typing.NamedTuple):
     # Fixtures of this package that correct the classes above, see
     # ``_fixtures``.
     overrides: tuple = ()
-    # This package's copy of *tests*, for interpreters without its module.
+    # This package's copy of *tests*, for interpreters that do not have it.
     backport: str | None = None
 
 
@@ -40,8 +40,9 @@ _SERVER_CONTEXT = {
     "bases": (_TESTCASE,),
     "backport": "asyncio_tests._backports.server_context:ServerContextvarsTestCase",
 }
-_IS_READING = "asyncio_tests._fixtures:ServerContextIsReading"
-_ASYNCIO_RUN = "asyncio_tests._fixtures:AsyncioRunFactory"
+_IS_READING = 'asyncio_tests._fixtures:ServerContextIsReading'
+_NO_FD_REGISTRATIONS = 'asyncio_tests._fixtures:NoFdRegistrations'
+_ASYNCIO_RUN = 'asyncio_tests._fixtures:AsyncioRunFactory'
 
 # group name -> Group.  Group names are the stable identifiers; the classes
 # and modules behind them are free to change between Python versions.
@@ -52,29 +53,29 @@ GROUPS = {
     "subprocess_protocol": Group(
         "test.test_asyncio.test_events:SubprocessTestsMixin",
         (_EVENTS_MIXIN, _ASYNCIO_TESTCASE),
-        overrides=(_CLOSE_LOOP,),
-    ),
-    "sock": Group(
-        "test.test_asyncio.test_sock_lowlevel:BaseSockTestsMixin",
-        (_ASYNCIO_TESTCASE,),
-        overrides=(_CLOSE_LOOP,),
-    ),
-    "sendfile": Group(
-        "test.test_asyncio.test_sendfile:SendfileTestsBase",
-        (_ASYNCIO_TESTCASE,),
-        overrides=(_CLOSE_LOOP,),
-    ),
-    "buffered_proto": Group(
-        "test.test_asyncio.test_buffered_proto:BaseTestBufferedProtocol", (_TESTCASE,)
-    ),
-    "start_server": Group(
-        "test.test_asyncio.test_server:BaseStartServer", (_TESTCASE,)
-    ),
-    "start_tls": Group(
-        "test.test_asyncio.test_sslproto:BaseStartTLS",
-        (_TESTCASE,),
-        overrides=("asyncio_tests._fixtures:NeedsSsl",),
-    ),
+        overrides=(_CLOSE_LOOP,)),
+    # Added in Python 3.16, so older interpreters get the copy.  Like
+    # SubprocessTestsMixin it has no setUp of its own.
+    'reader_writer': Group(
+        'test.test_asyncio.test_events:ReaderWriterTestsMixin',
+        (_EVENTS_MIXIN, _ASYNCIO_TESTCASE),
+        overrides=(_NO_FD_REGISTRATIONS, _CLOSE_LOOP),
+        backport='asyncio_tests._backports.reader_writer'
+                 ':ReaderWriterTestsMixin'),
+    'sock': Group('test.test_asyncio.test_sock_lowlevel:BaseSockTestsMixin',
+                  (_ASYNCIO_TESTCASE,),
+                  overrides=(_CLOSE_LOOP,)),
+    'sendfile': Group('test.test_asyncio.test_sendfile:SendfileTestsBase',
+                      (_ASYNCIO_TESTCASE,),
+                      overrides=(_CLOSE_LOOP,)),
+    'buffered_proto': Group(
+        'test.test_asyncio.test_buffered_proto:BaseTestBufferedProtocol',
+        (_TESTCASE,)),
+    'start_server': Group('test.test_asyncio.test_server:BaseStartServer',
+                          (_TESTCASE,)),
+    'start_tls': Group('test.test_asyncio.test_sslproto:BaseStartTLS',
+                       (_TESTCASE,),
+                       overrides=('asyncio_tests._fixtures:NeedsSsl',)),
     # TestSSL is itself a subclass of _ASYNCIO_TESTCASE.
     "ssl": Group(
         "test.test_asyncio.test_ssl:TestSSL",
@@ -101,12 +102,20 @@ GROUPS = {
 }
 
 
+class _NoSuchClass(AttributeError):
+    """A module that was imported does not have the class a reference names."""
+
+
 def resolve(ref):
     """Return the object named by a 'module:qualname' reference."""
     module, _, qualname = ref.partition(":")
     obj = importlib.import_module(module)
-    for name in qualname.split("."):
-        obj = getattr(obj, name)
+    try:
+        for name in qualname.split('.'):
+            obj = getattr(obj, name)
+    except AttributeError as exc:
+        # Unlike an AttributeError raised while the module was imported.
+        raise _NoSuchClass(*exc.args) from None
     return obj
 
 
@@ -115,7 +124,8 @@ def resolve_tests(group):
     """Return the class whose tests make up *group*.
 
     The interpreter's own class wins.  The backport stands in only when the
-    interpreter does not have the module of that class at all.
+    interpreter does not have that class: its module is missing, or the
+    module is there without the class.
     """
     try:
         return resolve(group.tests)
@@ -123,5 +133,8 @@ def resolve_tests(group):
         # Anything else that is missing, such as the whole ``test`` package,
         # is not what the copy is for.
         if group.backport is None or exc.name != group.tests.partition(":")[0]:
+            raise
+    except _NoSuchClass:
+        if group.backport is None:
             raise
     return resolve(group.backport)

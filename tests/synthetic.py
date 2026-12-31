@@ -85,3 +85,15 @@ class SetUpOverride:
         super(HardCodedLoopTests, self).setUp()
         self.loop = self.new_loop()
         self.addCleanup(self.loop.close)
+
+
+class FdCheckMixin:
+    """Checks the loop through a private attribute, the way
+    ``test_events.ReaderWriterTestsMixin`` does."""
+
+    def assertNoFdRegistrations(self):
+        self.assertEqual(self.loop._no_such_attribute, {})
+
+    def test_check(self):
+        loops_used.append(self.loop)
+        self.assertNoFdRegistrations()

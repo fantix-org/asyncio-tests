@@ -40,14 +40,28 @@ globals().update(
 
 The tests come in groups, and each group becomes one class named after it,
 such as `MySockTests`. The groups so far are `events`, `subprocess_protocol`,
-`sock`, `sendfile`, `buffered_proto`, `start_server`, `start_tls`, `ssl`,
-`server_context`, `server_context_ssl`, `subprocess` and `locks`.
+`reader_writer`, `sock`, `sendfile`, `buffered_proto`, `start_server`,
+`start_tls`, `ssl`, `server_context`, `server_context_ssl`, `subprocess` and
+`locks`.
 
 asyncio allows a loop to leave some methods unimplemented, as its own
-proactor loop on Windows does with `add_reader()` and `add_writer()`. Name
-such a capability in `unsupported` and the tests that need it are skipped;
-`add_reader` is the only one so far. No test is skipped this way unless you
-ask for it.
+proactor loop on Windows does with `add_reader()` and `add_writer()` before
+Python 3.16. Name such a capability in `unsupported` and the tests that need
+it are skipped; `add_reader` is the only one so far. No test is skipped this
+way unless you ask for it.
+
+Some `reader_writer` tests check that the loop no longer watches a file
+descriptor after `remove_reader()` and `remove_writer()`. asyncio has no
+public way to ask a loop for that, so nothing is checked unless you pass a
+function of your own:
+
+```python
+def no_fd_registrations(loop):
+    assert not loop.watched_fds()  # whatever your loop offers
+
+globals().update(make_test_cases(
+    MyLoop, no_fd_registrations=no_fd_registrations))
+```
 
 A test listed in `expected_failures` that starts passing is reported as an
 unexpected success and fails the run, so the list can only shrink. A test ID
@@ -56,7 +70,8 @@ between Python versions.
 
 ## Status
 
-Early development, tried on Python 3.11 to 3.15 only. Still planned:
+Early development, tried on Python 3.11 to 3.15 and on pre-releases of 3.16.
+Still planned:
 
 - Groups for asyncio's high-level library, such as queues, timeouts, task
   groups and streams.
@@ -64,9 +79,9 @@ Early development, tried on Python 3.11 to 3.15 only. Still planned:
   because they reach into their internals.
 - **More backports.** Copies of tests that were added to newer CPython
   versions, for interpreters that do not have them yet, the way
-  `typing_extensions` carries newer typing features. The first one gives
-  Python 3.11 to 3.14 the `server_context` groups, which CPython added in
-  3.15.
+  `typing_extensions` carries newer typing features. So far Python 3.11 to
+  3.14 get the `server_context` groups, which CPython added in 3.15, and
+  Python 3.11 to 3.15 get `reader_writer`, which CPython added in 3.16.
 
 ## Requirements
 

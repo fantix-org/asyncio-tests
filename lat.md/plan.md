@@ -125,7 +125,7 @@ Once merged, the tests exist on `main` only and reach released versions through 
 
 ### What Python 3.16 changes
 
-What 3.16, still CPython `main`, does differently in the tests of group A. Supporting it waits for the owner, see [[plan#Open decisions]].
+What 3.16, still CPython `main`, does differently in the tests of group A. Supporting it is [[plan#Steps#Step 5b: Support Python 3.16]], which waits for the owner, see [[plan#Open decisions]].
 
 - **A new group.** `ReaderWriterTestsMixin` in `test_events.py`, 25 tests, was added on 2026-12-21 by commit `fb189128740` (gh-81554). The maintenance branches 3.10 to 3.15 do not have it, as of the owner's local clone on 2026-12-28. It has no `setUp` and is only combined with `EventLoopTestsMixin`, like `SubprocessTestsMixin`.
 - **The proactor loop gains `add_reader()` and `add_writer()`**, in the same commit. CPython no longer skips the three `events` tests for it, so what [[tests/test_stock_loop.py#UNSUPPORTED]] declares on Windows becomes wrong there.
@@ -210,7 +210,7 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 
 | Decision | Blocks | Notes |
 |---|---|---|
-| How the data varies between Python versions | Support for 3.16 | Missing groups are settled: a backport fills them. A loop seam and one override are chosen by whether the interpreter has a feature. The owner agreed to that for the loop seam on 2026-12-29. Overrides and capability entries are not settled, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
+| How the data varies between Python versions | [[plan#Steps#Step 5b: Support Python 3.16]] | Missing groups are settled: a backport fills them. A loop seam and one override are chosen by whether the interpreter has a feature. The owner agreed to that for the loop seam on 2026-12-29. Overrides and capability entries are not settled, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
 | Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. The owner allowed the second once, for `test_gh140947`, without making it the rule. Recommendation: missing tests only, case by case beyond that. |
 | Whether a group may hold part of a class | Part of [[plan#Steps#Step 9b: Tests outside the shared classes]] | Needed for 68 tests in three classes, see [[plan#Background#Tests outside the shared classes]]. A list of test names inside a class of the stock loop goes stale without notice. Recommendation: no; register whole classes and get the rest moved into shared classes in CPython. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
@@ -298,14 +298,36 @@ What turned out differently:
 
 ### Step 5: Scheduled run against CPython main
 
-Notice changes in CPython's tests when they are made, without waiting for a release.
+Notice changes in CPython's tests when they are made, without waiting for a release. Done on 2026-12-30, apart from the daily trigger, which GitHub only starts for a workflow on `main`; the result is described in [[project#Continuous integration#CPython main]].
 
-The push-triggered workflow from [[plan#Steps#Step 1b: Continuous integration]] only runs released interpreters.
+The self-tests pass on CPython `main` without any change to the package: 267 tests at commit `b3fb635`. A registered class that no longer resolves fails [[self-tests#Real groups#Every group resolves and has tests]].
+
+What turned out differently:
+
+- The entry is not only scheduled. The owner had it run for pushes to `main` and for pull requests as well, so that a change to the package is checked against `main` before it lands.
+- It runs on Linux only. One trial run in pull request 8 had `main` on all three platforms and passed on each.
+- The interpreter is built in the job by `fantix/setup-python-main`, which the owner wrote for this. The nightly package of deadsnakes was tried first and passed, but the workflow would have to name a new package with every new Python version.
+
+### Step 5b: Support Python 3.16
+
+Register what Python 3.16 adds to group A and get the stock-loop stand-in to pass it on Linux, macOS and Windows. Blocked by the [[plan#Open decisions|open decision]] on how the data varies between Python versions.
+
+[[plan#Background#What Python 3.16 changes]] lists what is new. The work it leaves:
+
+- Register `reader_writer`, backed by `ReaderWriterTestsMixin`. Interpreters before 3.16 do not have the class. The group therefore needs a copy from [[plan#Steps#Step 8: Backport mechanism]] on those versions, or the owner's decision that a group may exist on newer versions only.
+- Let a capability name a whole group, because no `reader_writer` test can pass without `add_reader()`.
+- Give `reader_writer` an override for `assertNoFdRegistrations`, which reads `loop._selector` and `loop._ssock`.
+- Stop declaring `add_reader` in [[tests/test_stock_loop.py#UNSUPPORTED]] on Windows when the proactor loop has `add_reader()`.
+
+The 12 tests that 3.16 adds to registered groups need nothing here. A group takes its tests from the running interpreter, so they already run on 3.16. Carrying them to older versions is part of step 8.
+
+Most of this step changes what runs on Windows, and the entry of [[plan#Steps#Step 5: Scheduled run against CPython main]] runs on Linux only. Checking it on Windows needs that entry on `windows-latest` as well, which the trial run of step 5 showed to work. An alpha of 3.16 from `actions/setup-python` also does once it has the proactor loop's `add_reader()`: 3.16.0a3 of 2026-12-15 is older than that change, so the first one is 3.16.0a4.
 
 Done when:
 
-- A scheduled job runs the self-tests against CPython `main` and fails when a registered class no longer resolves.
-- The job runs on Windows as well, where [[plan#Background#What Python 3.16 changes]] matters most.
+- `reader_writer` is registered, and the stock-loop stand-in passes it on 3.16 on Linux, macOS and Windows.
+- On Windows with 3.16 the stand-in declares no unsupported capability and passes the three `events` tests of `add_reader`.
+- The self-tests stay green on Python 3.11 to 3.15.
 
 ### Step 6: Implementation-detail lists
 

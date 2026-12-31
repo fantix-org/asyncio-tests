@@ -40,6 +40,8 @@ Not every Python distribution ships the `test` package, and the ones most conven
 | Homebrew | yes | 3.11.18, 3.12.16, 3.13.18, 3.14.11, 3.15.3 |
 | Source build of CPython | yes | `main` |
 | GitHub `actions/setup-python` | yes | 3.9.25, 3.15.3 (package contents) |
+| `fantix/setup-python-main` | yes | `main` at `b3fb635` on Linux, macOS and Windows |
+| deadsnakes archive for Ubuntu | yes, in the package `libpython3.16-testsuite` | nightly build of 3.16 |
 | uv-managed | no | 3.10 to 3.12 |
 | Python bundled with macOS | no | 3.9.6 |
 
@@ -55,10 +57,22 @@ pytest runs the same suite, but it is not a development dependency and nothing d
 
 ## Continuous integration
 
-[[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. The repository is hosted at `github.com/fantix-org/asyncio-tests`.
+[[.github/workflows/ci.yml]] runs the self-tests on GitHub Actions for every push to `main` and every pull request, on Linux, macOS and Windows. It can also be started by hand. The repository is hosted at `github.com/fantix-org/asyncio-tests`.
 
 - Windows is in the matrix because the stock loop there is the proactor loop, while Linux and macOS use the selector loop.
-- The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names only Python versions the package has been verified on.
+- The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names only released Python versions the package has been verified on, and [[project#Continuous integration#CPython main|CPython `main`]].
 - The package is installed with pip, not in editable mode, and the tests run from the repository root. With the `src/` layout that tests the installed copy.
 - The tests run verbosely and each job has a time limit, so that a hanging loop test is cut off and the log names it.
 - A newer run for the same ref cancels the older one.
+
+### CPython main
+
+One more entry in the matrix of [[.github/workflows/ci.yml]], `main`, runs the self-tests on CPython `main` built from source, on Linux only. It shows a change in CPython's tests before any release contains it.
+
+- The workflow also runs once a day, because CPython's tests change without any push to this repository. The daily run covers the whole matrix, so it also shows a new patch release of a released version.
+- The interpreter comes from the action `fantix/setup-python-main`, which builds the latest commit of `main` in the job and installs it with the `test` package and pip, the way `actions/setup-python` installs a released version. The steps that install the package and run the tests are the same for every entry.
+- CPython is built because nothing published follows `main` under a name that stays the same. `actions/setup-python` offers the last alpha, and the nightly archive of deadsnakes names its packages by version, so its package for `main` changes with every new version.
+- The action keeps a build in the Actions cache under the commit it was built from. `main` gets many commits a day, so most runs build CPython. On 2026-12-30 the action's step took about 4 minutes on Linux.
+- The interpreter and its tests come from the same commit. The tests of `main` cover fixes that only the asyncio of `main` has.
+- When `main` does not build, the entry fails, in a pull request as well.
+- `main` is not tested on Windows or macOS. One trial run had it on all three platforms and passed; the action's step took about 5.5 minutes on Windows and 1 minute on macOS. What changes in CPython's shared test classes shows on any platform. A change that only affects Windows shows when an alpha with it runs there.

@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,11 +29,19 @@ jobs:
         # Only versions the package has been verified on.  Interpreters from
         # setup-python ship the `test` package, which this project needs.
         python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          # CPython main, built from source.  One platform is enough to
+          # notice a change in CPython's shared test classes.
+          - python: main
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        if: matrix.python != 'main'
         with:
           python-version: ${{ matrix.python }}
+      - uses: fantix/setup-python-main@v1
+        if: matrix.python == 'main'
       - name: Install the package
         run: python -m pip install .
       # The src/ layout keeps the working tree off sys.path, so this tests

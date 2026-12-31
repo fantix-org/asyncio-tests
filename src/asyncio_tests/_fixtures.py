@@ -5,6 +5,7 @@ the bases of a generated test case, as an override of its group.  They rely
 on the loop seams that every generated class has, and import
 ``test.test_asyncio`` only while a test runs.
 """
+
 import asyncio
 import functools
 import inspect
@@ -77,10 +78,10 @@ class AsyncioRunFactory:
 
     def setUp(self):
         run = asyncio.run
-        if 'loop_factory' not in inspect.signature(run).parameters:
+        if "loop_factory" not in inspect.signature(run).parameters:
             run = _run
         run = functools.partial(run, loop_factory=self.loop_factory)
-        patcher = mock.patch.object(asyncio, 'run', run)
+        patcher = mock.patch.object(asyncio, "run", run)
         patcher.start()
         self.addCleanup(patcher.stop)
         super().setUp()
@@ -94,7 +95,7 @@ class NeedsSsl:
         try:
             import ssl  # noqa: F401
         except ImportError:
-            self.skipTest('No ssl module')
+            self.skipTest("No ssl module")
         super().setUp()
 
 

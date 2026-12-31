@@ -6,6 +6,7 @@ every test ran on.  Further classes have the shapes that need more than a
 loop seam.  The module is not named ``test_*``, so no test runner collects
 it.
 """
+
 import asyncio
 import unittest
 
@@ -14,13 +15,12 @@ loops_used = []
 
 
 class _LoopTests:
-
     def test_pass(self):
         loops_used.append(self.loop)
 
     def test_fail(self):
         loops_used.append(self.loop)
-        self.fail('synthetic failure')
+        self.fail("synthetic failure")
 
 
 class CreateEventLoopMixin(_LoopTests):
@@ -55,7 +55,7 @@ class LoopFactoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fail(self):
         loops_used.append(asyncio.get_running_loop())
-        self.fail('synthetic failure')
+        self.fail("synthetic failure")
 
 
 class BorrowingMixin:

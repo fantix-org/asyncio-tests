@@ -9,9 +9,9 @@
 # @lat: [[adapter#Unsupported capabilities]]
 CAPABILITIES = {
     # loop.add_reader(), add_writer() and their remove_*() counterparts.
-    'add_reader': (
-        'events.test_reader_callback',
-        'events.test_remove_fds_after_closing',
-        'events.test_writer_callback',
+    "add_reader": (
+        "events.test_reader_callback",
+        "events.test_remove_fds_after_closing",
+        "events.test_writer_callback",
     ),
 }

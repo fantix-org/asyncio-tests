@@ -55,7 +55,7 @@ Event loop policies were removed in 3.16, so a loop factory is the only way to p
 
 The loop-independent tests fall into groups, each backed by one mixin class. The group names are this package's own stable identifiers.
 
-Group A drives a real loop through public API with real sockets, pipes and subprocesses. [[adapter#Groups]] has the registered groups, the classes behind them and the test counts. One group is left out: `reader_writer`, see [[plan#Background#What Python 3.16 changes]]. Only the mixins are registered; tests of the same kind that CPython keeps elsewhere are listed in [[plan#Background#Tests outside the shared classes]].
+Group A drives a real loop through public API with real sockets, pipes and subprocesses. [[adapter#Groups]] has the registered groups, the classes behind them and the test counts. Only the mixins are registered; tests of the same kind that CPython keeps elsewhere are listed in [[plan#Background#Tests outside the shared classes]].
 
 The mixin names are old and stable: they were introduced between 2013 and 2018, and only one was ever renamed (`SendfileBase` to `SendfileTestsBase`, in the year it was introduced).
 
@@ -96,8 +96,8 @@ Three rows are part of a class: the two with "of", and `test_start_unix_server_1
 
 Places where shared tests assume a stock loop. The list comes from a regex scan of `main` and each entry must be confirmed by reading the code before it is relied on.
 
-- **Test base.** `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock` by default. `close_loop` was the other entry and is solved, see [[adapter#Overrides#Closing a loop that is not a BaseEventLoop]].
-- **`test_events.py`.** `test_internal_fds`, `test_timeout_rounding` (replaces `loop._run_once`), `test_prompt_cancellation` (`loop._stop_serving`), `test_cancelled_reader_handle_is_removed` and its writer twin (`loop._add_reader`), `test_unclosed_pipe_transport` (asserts repr text), and one test that patches `asyncio.base_events.socket`.
+- **Test base.** Both entries are solved: `close_loop`, see [[adapter#Overrides#Closing a loop that is not a BaseEventLoop]], and `ReaderWriterTestsMixin.assertNoFdRegistrations`, see [[adapter#Overrides#The check for leftover file descriptors]].
+- **`test_events.py`.** `test_internal_fds`, `test_timeout_rounding` (replaces `loop._run_once`), `test_prompt_cancellation` (`loop._stop_serving`), `test_cancelled_reader_handle_is_removed` and its writer twin (`loop._add_reader`, both in `ReaderWriterTestsMixin`), `test_unclosed_pipe_transport` (asserts repr text), and one test that patches `asyncio.base_events.socket`.
 - **Transport type assertions.** Five `assertIsInstance(tr, asyncio.Transport)` in `test_events.py` and one in `test_sock_lowlevel.py`. Whether a transport must subclass `asyncio.Transport` is not documented.
 - **`test_sendfile.py`.** Five tests use `loop._sendfile_native`, `base_events`, or private transport attributes.
 - **`test_subprocess.py`.** Five tests use `proc._stdout_buf`, `_transport`, `_wait`, or patch internal targets.
@@ -125,15 +125,38 @@ Once merged, the tests exist on `main` only and reach released versions through 
 
 ### What Python 3.16 changes
 
-What 3.16, still CPython `main`, does differently in the tests of group A. Supporting it is [[plan#Steps#Step 5b: Support Python 3.16]], which waits for the owner, see [[plan#Open decisions]].
+What 3.16, still CPython `main`, does differently in the tests of group A, and where the package deals with each. All of it was done in [[plan#Steps#Step 5b: Support Python 3.16]].
 
-- **A new group.** `ReaderWriterTestsMixin` in `test_events.py`, 25 tests, was added on 2026-12-21 by commit `fb189128740` (gh-81554). The maintenance branches 3.10 to 3.15 do not have it, as of the owner's local clone on 2026-12-28. It has no `setUp` and is only combined with `EventLoopTestsMixin`, like `SubprocessTestsMixin`.
-- **The proactor loop gains `add_reader()` and `add_writer()`**, in the same commit. CPython no longer skips the three `events` tests for it, so what [[tests/test_stock_loop.py#UNSUPPORTED]] declares on Windows becomes wrong there.
-- **A check that differs by loop.** `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock`, and CPython's concrete proactor class replaces it with `self.assertEqual(self.loop._fd_polls, {})`.
-- **A capability for a whole group.** No `reader_writer` test can pass without `add_reader()`, while [[adapter#Unsupported capabilities]] lists single tests.
-- **More tests in the registered groups.** The twelve groups hold 242 tests on `main` against 230 on 3.15.3: `sendfile` 24, `start_tls` 17, `ssl` 27, `subprocess` 45 and `locks` 13, the rest unchanged.
+- **A new group.** `ReaderWriterTestsMixin` in `test_events.py`, 25 tests, was added on 2026-12-21 by commit `fb189128740` (gh-81554). The maintenance branches 3.10 to 3.15 do not have it. It is the group `reader_writer`, with [[adapter#Backports#The reader_writer copy]] for older interpreters.
+- **The proactor loop gains `add_reader()` and `add_writer()`**, in the same commit. CPython no longer skips the three `events` tests for it. The self-tests find out whether the stock loop has the methods, see [[self-tests#Real groups#Stock loop passes every group]].
+- **A check that differs by loop.** `ReaderWriterTestsMixin.assertNoFdRegistrations` reads `loop._selector` and `loop._ssock`, and CPython's concrete proactor class replaces it with `self.assertEqual(self.loop._fd_polls, {})`. See [[adapter#Overrides#The check for leftover file descriptors]].
+- **A capability for a whole group.** No `reader_writer` test can pass without `add_reader()`, see [[adapter#Unsupported capabilities]].
+- **More tests in the older groups.** The twelve groups registered before hold 242 tests on `main` against 230 on 3.15.3: `sendfile` 24, `start_tls` 17, `ssl` 27, `subprocess` 45 and `locks` 13, the rest unchanged. Older versions do not get the 12, see [[plan#Background#What newer tests need from older versions]].
 
-Step 3 built all of this once and removed it again at the owner's request. With `reader_writer` registered behind a version condition, the stock-loop stand-in passed its 25 tests on `main` on macOS. Nothing of it ever ran on Windows.
+No alpha has any of this yet. 3.16.0a3 of 2026-12-15 is older than the commit, so the first one is 3.16.0a4.
+
+### What newer tests need from older versions
+
+Most tests that a newer CPython adds to a registered class cannot pass on an older interpreter. Tried on 2026-12-30 on macOS, with the stock selector loop of each Homebrew version and the twelve groups registered then.
+
+Compared with `main` at `1551d53b490`, the groups lack 46 tests on 3.11.18, 39 on 3.12.16, 24 on 3.13.18, and 12 each on 3.14.11 and 3.15.3. No version has a test that `main` lacks.
+
+Each missing test was taken from `main` and run on the older interpreter, one process per test with a limit of 60 seconds. `main`'s class was placed behind the interpreter's own class in the bases, so helper methods came from the interpreter.
+
+| Version | Missing | Passed | Failed | Timed out | Skipped itself | `main`'s file did not import |
+|---|---|---|---|---|---|---|
+| 3.11.18 | 46 | 10 | 15 | 4 | 0 | 17 |
+| 3.12.16 | 39 | 7 | 21 | 9 | 1 | 1 |
+| 3.13.18 | 24 | 1 | 16 | 6 | 0 | 1 |
+| 3.14.11 | 12 | 0 | 9 | 2 | 1 | 0 |
+| 3.15.3 | 12 | 0 | 10 | 2 | 0 | 0 |
+
+- **Why they fail.** Nearly all of them are regression tests that came with a fix in asyncio, and the older version does not have the fix. This is the case of `test_gh140947` in [[adapter#Backports#The server_context copy]], many times over.
+- **Where the fix is.** For the 12 tests that 3.15.3 lacks, the commit that added the test was looked up, not read. For 6 it changed `locks.py`, `subprocess.py` or `streams.py`, code above the loop that every loop shares, so no loop can pass them on 3.15. For 5 it changed `sslproto.py`, so a loop with its own TLS could pass them. For 1 it changed `selector_events.py` and `proactor_events.py`.
+- **Files that do not import.** `main`'s `test_subprocess.py` does not import on 3.11, and its `test_locks.py` does not on 3.11 to 3.13. A copy of a whole file is therefore not always possible.
+- **Helpers change too.** Between 3.11.18 and `main`, 9 helper methods of the registered classes changed and 5 are new, and 43 tests that both have differ. Between 3.15.3 and `main` it is 1 helper and 6 tests. Which failures above come from an old helper under a new test was not separated.
+
+`ReaderWriterTestsMixin` is the opposite case. Its 25 tests check behaviour the selector loop has had all along, and all of them pass on 3.11 to 3.15.
 
 ### Where the test package is available
 
@@ -162,9 +185,9 @@ The package's main content is data: for each supported Python version, what exis
 - Which groups exist, which module and class back each one, and which seam it uses. The registry in [[adapter#Groups]] holds this, the same on every version.
 - Overrides for test classes that cannot run on a foreign loop as they are. [[adapter#Overrides]] holds those of Python 3.11 to 3.15, which need the same ones.
 - The tests in each group that are coupled to stock loop internals, see [[plan#Design#Implementation-detail tests]].
-- The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this for one version today.
+- The tests that need each optional capability. The table in [[adapter#Unsupported capabilities]] holds this, the same on every version.
 
-Nothing in the package names a Python version. Two things depend on whether the interpreter has a feature: [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]] and [[adapter#Overrides#Tests that call asyncio.run]]. The owner decided on 2026-12-29 that a group missing on an older version is filled by a [[adapter#Backports|backport]], so the set of groups does not vary. How the rest varies is not designed and is an [[plan#Open decisions|open decision]].
+Nothing in the package names a Python version. Three things depend on what the interpreter has: whether it has the class of a group, see [[adapter#Backports]], [[adapter#Loop seams#IsolatedAsyncioTestCase without loop_factory]] and [[adapter#Overrides#Tests that call asyncio.run]]. The owner decided on 2026-12-29 that a group missing on an older version is filled by a backport, so the set of groups does not vary. So far nothing else had to vary. Whether that is the rule is an [[plan#Open decisions|open decision]].
 
 As CPython cleans up its tests, the data for new versions gets shorter. The data for old versions stays, because those versions never change.
 
@@ -182,9 +205,9 @@ The technique was tried once by hand during step 3, on Python 3.15.3 on macOS, w
 
 Copies of tests that exist in newer CPython, offered on interpreters that lack them. CPython stays the only source of truth.
 
-A copy standing in for a whole missing module is implemented, see [[adapter#Backports]], and so is the licensing, see [[project#Licence]]. The rules that go beyond that:
+A copy standing in for a class the interpreter lacks is implemented, see [[adapter#Backports]], and so is the licensing, see [[project#Licence]]. The rules that go beyond that:
 
-- **Upstream first.** Only tests already merged in CPython `main` are copied. They are copied verbatim, with the source commit recorded next to them.
+- **Upstream first.** Only tests already merged in CPython `main` are copied. They are copied verbatim, as a whole file or as one class of a file, with the source commit recorded next to them.
 - **Native wins.** When the running interpreter has the test, the interpreter's version runs. A copy is active only on versions that lack it.
 - **Applicability.** A newer test may rely on newer high-level asyncio behaviour or on newer helpers in `test_asyncio`. Each copy states the versions it applies to, so that a failure on an old Python points at the loop and not at the standard library.
 - **Drift.** Scheduled CI compares every copy against CPython `main` and fails when upstream has changed it. Not implemented.
@@ -210,8 +233,8 @@ Questions only the owner can answer, each with the step it blocks and a recommen
 
 | Decision | Blocks | Notes |
 |---|---|---|
-| How the data varies between Python versions | [[plan#Steps#Step 5b: Support Python 3.16]] | Missing groups are settled: a backport fills them. A loop seam and one override are chosen by whether the interpreter has a feature. The owner agreed to that for the loop seam on 2026-12-29. Overrides and capability entries are not settled, and neither is a group that only a newer Python has. Step 3 gave each group a first Python version and made the self-tests check the version; the owner had that removed on 2026-12-29 as premature. |
-| Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Missing tests only, or also replacing coupled tests on old versions. The owner allowed the second once, for `test_gh140947`, without making it the rule. Recommendation: missing tests only, case by case beyond that. |
+| How the data varies between Python versions | No step at present | Missing groups are settled: a backport fills them, also when only the class is missing from a module that exists (2026-12-30). A capability entry may name a whole group (2026-12-30). A loop seam and one override are chosen by whether the interpreter has a feature. Still open: whether "no version numbers in the package, only what the interpreter has" is the rule for data that a later version needs. Step 3 gave each group a first Python version; the owner had that removed on 2026-12-29 as premature. |
+| Backport scope | [[plan#Steps#Step 8: Backport mechanism]] | Whole classes that an interpreter lacks are settled. Open: single tests that a newer CPython adds to a class, and replacing coupled tests on old versions. The owner allowed the second once, for `test_gh140947`, without making it the rule. Most single tests cannot pass on an older version, see [[plan#Background#What newer tests need from older versions]]. Recommendation: no single tests by default, case by case beyond that. |
 | Whether a group may hold part of a class | Part of [[plan#Steps#Step 9b: Tests outside the shared classes]] | Needed for 68 tests in three classes, see [[plan#Background#Tests outside the shared classes]]. A list of test names inside a class of the stock loop goes stale without notice. Recommendation: no; register whole classes and get the rest moved into shared classes in CPython. |
 | How far backports may go toward vendoring | [[plan#Steps#Step 8: Backport mechanism]] | Decides whether interpreters without the `test` package can ever be supported. |
 
@@ -310,30 +333,31 @@ What turned out differently:
 
 ### Step 5b: Support Python 3.16
 
-Register what Python 3.16 adds to group A and get the stock-loop stand-in to pass it on Linux, macOS and Windows. Blocked by the [[plan#Open decisions|open decision]] on how the data varies between Python versions.
+Register what Python 3.16 adds to group A and get the stock-loop stand-in to pass it on Linux, macOS and Windows. Implemented on 2026-12-30, but not finished: Windows with 3.16 cannot be checked before 3.16.0a4 exists.
 
-[[plan#Background#What Python 3.16 changes]] lists what is new. The work it leaves:
+[[plan#Background#What Python 3.16 changes]] lists what is new and where each part is described. The owner settled on 2026-12-30 what blocked the step: a copy also stands in for a class that is missing from a module that exists, a capability may name a whole group, and the check that reads private attributes is left to the caller.
 
-- Register `reader_writer`, backed by `ReaderWriterTestsMixin`. Interpreters before 3.16 do not have the class. The group therefore needs a copy from [[plan#Steps#Step 8: Backport mechanism]] on those versions, or the owner's decision that a group may exist on newer versions only.
-- Let a capability name a whole group, because no `reader_writer` test can pass without `add_reader()`.
-- Give `reader_writer` an override for `assertNoFdRegistrations`, which reads `loop._selector` and `loop._ssock`.
-- Stop declaring `add_reader` in [[tests/test_stock_loop.py#UNSUPPORTED]] on Windows when the proactor loop has `add_reader()`.
+What turned out differently:
 
-The 12 tests that 3.16 adds to registered groups need nothing here. A group takes its tests from the running interpreter, so they already run on 3.16. Carrying them to older versions is part of step 8.
+- The package has no check for leftover file descriptors, not even for the stock loops. The caller passes one to the entry point, and the self-tests pass CPython's two checks, see [[adapter#Overrides#The check for leftover file descriptors]]. A check that works on any loop was tried and is recorded below.
+- CI got `3.16-dev` on the three platforms and not `main` on Windows. The alpha it stands for today, 3.16.0a3, has neither the class nor the proactor loop's `add_reader()`. There the copy is used, and Windows skips the group and the three `events` tests. The first run of those tests on Windows comes with 3.16.0a4, in a daily run and not in a pull request.
+- The 12 tests that 3.16 adds to the older groups are not carried to older versions, see [[plan#Background#What newer tests need from older versions]].
+- Two of the 25 tests call private methods of the stock loops and belong to [[plan#Steps#Step 6: Implementation-detail lists]], see [[adapter#Backports#The reader_writer copy]].
+- So far the self-tests ran on macOS only: Python 3.11 to 3.15 from Homebrew, and a local build of `main`, where the interpreter's own class is used.
 
-Most of this step changes what runs on Windows, and the entry of [[plan#Steps#Step 5: Scheduled run against CPython main]] runs on Linux only. Checking it on Windows needs that entry on `windows-latest` as well, which the trial run of step 5 showed to work. An alpha of 3.16 from `actions/setup-python` also does once it has the proactor loop's `add_reader()`: 3.16.0a3 of 2026-12-15 is older than that change, so the first one is 3.16.0a4.
+A check for leftover file descriptors that needs no private attribute was tried on the stock selector loop on macOS and is not in the package, because it would be a test of the package's own invention. It lets the loop run idle for 0.1 seconds and requires the thread's CPU time to stay below 0.05 seconds: a file descriptor that is left registered and ready makes the loop spin. On a loop changed to leave file descriptors registered it failed 11 of the 15 tests that the private check fails, and on the stock loops of 3.11, 3.13 and 3.15 it never failed in 225 runs. Requiring `remove_reader()` and `remove_writer()` to return `False` found nothing more than no check at all. The candidate place for the first is CPython's mixin.
 
 Done when:
 
-- `reader_writer` is registered, and the stock-loop stand-in passes it on 3.16 on Linux, macOS and Windows.
-- On Windows with 3.16 the stand-in declares no unsupported capability and passes the three `events` tests of `add_reader`.
-- The self-tests stay green on Python 3.11 to 3.15.
+- `reader_writer` is registered, and the stock-loop stand-in passes it on 3.16 on Linux, macOS and Windows. Seen on macOS with a build of `main`. Linux and macOS with `3.16-dev` use the copy until 3.16.0a4.
+- On Windows with 3.16 the stand-in declares no unsupported capability and passes the three `events` tests of `add_reader`. Not seen yet, see above.
+- The self-tests stay green on Python 3.11 to 3.15. Seen on macOS, CI has to show Linux and Windows.
 
 ### Step 6: Implementation-detail lists
 
 Build, for each supported version, the list of tests that cannot pass on a foreign loop, and skip them by default.
 
-Start from [[plan#Background#Known coupling to the stock loops]], confirm each entry by reading that version's test, and evaluate the delegating stand-in loop from [[plan#Design#Implementation-detail tests]]. Decide here whether callers can opt in to running these tests.
+Start from [[plan#Background#Known coupling to the stock loops]] and the two tests named in [[adapter#Backports#The reader_writer copy]], confirm each entry by reading that version's test, and evaluate the delegating stand-in loop from [[plan#Design#Implementation-detail tests]]. Decide here whether callers can opt in to running these tests.
 
 Done when:
 
@@ -358,13 +382,13 @@ Done when:
 
 Add the machinery for carrying newer tests on older interpreters, with one real test as proof. Partly done on 2026-12-29, before steps 5 to 7, because Python 3.14 needed it.
 
-What exists is described in [[adapter#Backports]]: a copy stands in for a class whose whole module is missing, and `test_server_context.py` is the first copy. The licence changes are made and both licence files are in the built wheel and sdist. Still missing:
+What exists is described in [[adapter#Backports]]: a copy stands in for a class the interpreter lacks, whether its module is missing or only the class. `test_server_context.py` and `ReaderWriterTestsMixin` are the two copies. The licence changes are made and both licence files are in the built wheel and sdist. Still missing:
 
-- The drift check.
-- A copy of single tests in a class that older interpreters already have. The one test replaced so far is an [[adapter#Overrides#A test that reads private transport attributes|override]] written by hand.
-- The two backport decisions, which block anything beyond this one copy.
+- The drift check. It has to compare one class as well as a whole file.
+- A copy of single tests in a class that older interpreters already have. The one test replaced so far is an [[adapter#Overrides#A test that reads private transport attributes|override]] written by hand. Most such tests cannot pass on an older version, so each needs a decision of its own, see [[plan#Background#What newer tests need from older versions]].
+- The two backport decisions, which block anything beyond the two copies.
 
-Implement the rules in [[plan#Design#Backports]]. A candidate for the next backport is `ReaderWriterTestsMixin`, which exists only on `main`; check its applicability to older versions before choosing it.
+Implement the rules in [[plan#Design#Backports]].
 
 The core loop tests of [[plan#Background#What the shared tests leave out]] are the other candidate once CPython has them, and the one consumers miss most. Like the 12 tests that 3.16 adds to registered groups, they may land in a class that older interpreters already have, so the mechanism has to work per test and not only per class.
 

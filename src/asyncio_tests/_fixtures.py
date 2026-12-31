@@ -119,3 +119,17 @@ class ServerContextIsReading:
         from ._backports import server_context
 
         server_context.ServerContextvarsTestCase.test_gh140947(self)
+
+
+# @lat: [[adapter#Overrides#The check for leftover file descriptors]]
+class NoFdRegistrations:
+    """Replace ``ReaderWriterTestsMixin.assertNoFdRegistrations()``, which
+    reads private attributes of the stock selector loop.
+
+    The check the caller gave to the entry point runs in its place.  Without
+    one nothing is checked.
+    """
+
+    def assertNoFdRegistrations(self):
+        if self.no_fd_registrations is not None:
+            self.no_fd_registrations(self.loop)

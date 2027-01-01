@@ -7,12 +7,12 @@
 #
 # Everything below this header is from CPython's file.
 
-import asyncio
 import socket
 import time
 
-from test.support import socket_helper
+import asyncio
 from test.test_asyncio import utils as test_utils
+from test.support import socket_helper
 
 
 class ReaderWriterTestsMixin:
@@ -223,7 +223,7 @@ class ReaderWriterTestsMixin:
         # removing one of the two callbacks on a registered socket, when
         # that particular callback was never added, returns False without
         # disturbing the one that is registered.
-        a, _b = self.socketpair()
+        a, b = self.socketpair()
         self.loop.add_reader(a, lambda: None)
         self.assertFalse(self.loop.remove_writer(a))
         self.assertTrue(self.loop.remove_reader(a))
@@ -283,7 +283,7 @@ class ReaderWriterTestsMixin:
         self.assertNoFdRegistrations()
 
     def test_remove_closed_socket(self):
-        a, _b = self.socketpair()
+        a, b = self.socketpair()
         self.loop.add_reader(a, lambda: None)
         a.close()
         self.assertTrue(self.loop.remove_reader(a))
@@ -295,7 +295,7 @@ class ReaderWriterTestsMixin:
             self.loop.remove_reader(a)
 
     def test_socket_used_by_transport(self):
-        a, _b = self.socketpair()
+        a, b = self.socketpair()
         transport, _ = self.loop.run_until_complete(
             self.loop.connect_accepted_socket(asyncio.Protocol, a))
 

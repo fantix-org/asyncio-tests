@@ -159,3 +159,17 @@ Every test ID in the capability table names a registered group and a test that e
 ### Every group resolves and has tests
 
 Each registered group resolves on its own and contains at least one test. This is what notices a class being renamed or emptied in CPython.
+
+## Code quality
+
+[[tests/test_cqa.py#CQATests]] runs development tools on the repository. Each test skips itself when its tool is not installed, so a tool added later brings its own condition.
+
+The tools are [[project#Development environment|development dependencies]] only, which CI installs. [[tests/test_cqa.py#CQATests#run_tool]] runs a tool as `python -m <tool>` with the interpreter that runs the tests, so the checks use the tools installed in the same environment. Ruff runs with the settings of [[ruff.toml]].
+
+### The code is formatted
+
+`ruff format --check` finds nothing to reformat. On failure the message shows the diff that `ruff format` would apply.
+
+### The code passes the linter
+
+`ruff check` reports no violation of the rules that [[ruff.toml]] selects.

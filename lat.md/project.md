@@ -8,7 +8,7 @@ A pure-Python distribution with no runtime dependencies, published as `asyncio-t
 
 [[pyproject.toml]] builds it with hatchling from a `src/` layout. The layout keeps the working tree off `sys.path`, so the self-tests only pass against an installed copy, which is also how consumers will use the package.
 
-- The sdist lists its contents explicitly. Hatchling reads only the top-level `.gitignore`, so its default selection ships `lat.md/` together with that directory's git-ignored local configuration and search cache.
+- The sdist lists its contents explicitly. Hatchling reads only the top-level `.gitignore`, so its default selection ships `lat.md/` together with that directory's git-ignored local configuration and search cache. The list has [[ruff.toml]], so the [[self-tests#Code quality|code quality tests]] run from an unpacked sdist as they do in the repository.
 - `requires-python` is `>=3.11`, the oldest version in the [[project#Continuous integration|CI matrix]]. There is no upper bound. The newest released version that is verified is 3.15, and CI also runs pre-releases of 3.16.
 
 ## Licence
@@ -30,6 +30,8 @@ The copies are the files in [[src/asyncio_tests/_backports]], see [[adapter#Back
 Development needs an interpreter that ships CPython's `test` package, because every test the package offers comes from `test.test_asyncio`.
 
 uv creates the virtual environment and installs the package into it, always from an interpreter named explicitly. [[pyproject.toml]] sets uv's `python-preference` to `only-system`, so uv refuses to fall back to one of its own interpreters. That setting does not protect against the Python bundled with macOS, which uv treats as a system interpreter. The commands are in [[README.md]].
+
+The only development dependency is Ruff, in the `dev` dependency group of [[pyproject.toml]], which `uv pip install -e . --group dev` installs. [[ruff.toml]] configures it and leaves the CPython copies in [[src/asyncio_tests/_backports]] alone. The group allows only Ruff's current minor release, because Ruff changes its formatting style only in minor releases. [[.git-blame-ignore-revs]] lists the commit that reformatted the code, so that `git blame` skips it once `blame.ignoreRevsFile` points there.
 
 ### Where the test package is available
 
@@ -53,6 +55,8 @@ Run them with `python -m unittest` from the repository root, in an environment w
 
 pytest runs the same suite, but it is not a development dependency and nothing depends on it.
 
+The [[self-tests#Code quality|code quality tests]] need Ruff and are skipped without it, so the suite still runs with nothing but the package installed.
+
 `lat check` only reads files that git tracks. A new test file is invisible to it, and its specifications are reported as lacking a code mention, until the file is added to the index; `git add -N` is enough.
 
 ## Continuous integration
@@ -63,6 +67,8 @@ pytest runs the same suite, but it is not a development dependency and nothing d
 - The interpreters come from `actions/setup-python`, which [[project#Development environment#Where the test package is available|ships the test package]]. The matrix names the released Python versions the package has been verified on, `3.16-dev`, and [[project#Continuous integration#CPython main|CPython `main`]].
 - `3.16-dev` is the latest pre-release of Python 3.16 that `actions/setup-python` offers, on all three platforms. A new alpha takes its place without a change to the workflow. It is there for Windows: the proactor loop gets `add_reader()` in 3.16, and the `main` entry runs on Linux only.
 - The package is installed with pip, not in editable mode, and the tests run from the repository root. With the `src/` layout that tests the installed copy.
+- The `dev` dependency group is installed with the package, so every job runs the [[self-tests#Code quality|code quality tests]]. pip reads dependency groups from version 25.1 on, and the pip bundled with the older Python versions is older. The workflow sets one pip version, which both setup actions install through their `pip-version` input.
+- Both setup actions cache pip's downloads with `cache: pip`, keyed on the hash of [[pyproject.toml]], the platform and the Python version.
 - The tests run verbosely and each job has a time limit, so that a hanging loop test is cut off and the log names it.
 - A newer run for the same ref cancels the older one.
 

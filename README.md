@@ -101,12 +101,20 @@ There are no runtime dependencies.
 ## Development
 
 Create a virtual environment from an interpreter that ships the `test`
-package, install the package into it, and run the tests with `unittest`:
+package, install the package and its development dependencies into it, and run
+the tests with `unittest`:
 
 ```console
 $ uv venv --python /path/to/python3.15
-$ uv pip install -e .
+$ uv pip install -e . --group dev
 $ .venv/bin/python -m unittest
+```
+
+Format and lint the code with Ruff:
+
+```console
+$ .venv/bin/ruff format
+$ .venv/bin/ruff check
 ```
 
 ## Licence
